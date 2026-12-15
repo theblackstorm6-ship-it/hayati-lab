@@ -156,7 +156,7 @@ const STR = {
     confirmUndo: 'هل تريد إلغاء دفعة {a}؟ سيُعاد المبلغ إلى {acc}.', payUndone: 'تم إلغاء الدفعة', editPay: 'تعديل الدفعة', back: 'رجوع', updated: 'تم التعديل',
     settleIn: 'استلام من {p}', settleOut: 'سداد إلى {p}', recorded: 'تم التسجيل', repayTitle: 'سداد {c}', dueAmt: 'المستحق {a}', fromAcc: 'من حساب', repayBtn: 'سداد', repaid: 'تم سداد {a}',
     editCat: 'تعديل التصنيف', newCat: 'تصنيف جديد', icon: 'الأيقونة', typeEmoji: 'أو اكتب أي رمز تعبيري من لوحة المفاتيح', color: 'اللون', hideCat: 'إخفاء التصنيف',
-    catExists: 'هذا التصنيف موجود بالفعل', confirmHide: 'هل تريد إخفاء التصنيف؟ ستبقى العمليات السابقة كما هي.', hiddenDone: 'تم الإخفاء', budgetSaved: 'تم حفظ الميزانية', noteSaved: 'تم حفظ الملاحظة', notePh: 'اكتب ملاحظة (اختياري)',
+    catExists: 'هذا التصنيف موجود بالفعل', confirmHide: 'هل تريد إخفاء التصنيف؟ ستبقى العمليات السابقة كما هي.', hiddenDone: 'تم الإخفاء', budgetSaved: 'تم حفظ الميزانية', dueOnDate: 'المستحق يوم {d}', payDue: 'مستحق هذا الشهر {a}', payAll: 'الإجمالي {a}', inst_n: 'قسط {n}', noteSaved: 'تم حفظ الملاحظة', notePh: 'اكتب ملاحظة (اختياري)',
     pushIOS: 'على الآيفون: أضف التطبيق إلى الشاشة الرئيسية أولًا', pushBlocked: 'الإشعارات مغلقة من إعدادات الهاتف', pushOnToast: 'تم تفعيل الإشعارات', moneyAtToast: 'ستصلك تنبيهات الأموال الساعة {t}'
   },
   en: {
@@ -211,7 +211,7 @@ const STR = {
     confirmUndo: 'Cancel the {a} payment? The money will return to {acc}.', payUndone: 'Payment cancelled', editPay: 'Edit payment', back: 'Back', updated: 'Updated',
     settleIn: 'Received from {p}', settleOut: 'Payment to {p}', recorded: 'Recorded', repayTitle: 'Pay {c}', dueAmt: 'Due {a}', fromAcc: 'From account', repayBtn: 'Pay', repaid: '{a} paid',
     editCat: 'Edit category', newCat: 'New category', icon: 'Icon', typeEmoji: 'Or type any emoji from the keyboard', color: 'Color', hideCat: 'Hide category',
-    catExists: 'This category already exists', confirmHide: 'Hide this category? Past transactions stay as they are.', hiddenDone: 'Hidden', budgetSaved: 'Budget saved', noteSaved: 'Note saved', notePh: 'Add a note (optional)',
+    catExists: 'This category already exists', confirmHide: 'Hide this category? Past transactions stay as they are.', hiddenDone: 'Hidden', budgetSaved: 'Budget saved', dueOnDate: 'Due on {d}', payDue: 'Due this month {a}', payAll: 'Full balance {a}', inst_n: 'Installment {n}', noteSaved: 'Note saved', notePh: 'Add a note (optional)',
     pushIOS: 'On iPhone: add the app to the Home Screen first', pushBlocked: 'Notifications are blocked in phone settings', pushOnToast: 'Notifications turned on', moneyAtToast: 'Money alerts will arrive at {t}'
   }
 };
@@ -227,7 +227,7 @@ const ERR = [['EX_CATEGORY', 'EX_CATEGORY'], ['EX_ACCOUNT', 'EX_ACCOUNT'], ['EX_
 const errText = e => { const m = (e && (e.message || e)) + ''; for (const [k, v] of ERR) if (m.includes(k)) return t(v); return t('errGeneric', { m }); };
 
 let USER = null, OWNER = false, PUSH = {}, tab = 'today', sub = 'over', month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-let D = { notes: {}, accounts: [], bal: {}, cards: {}, cats: [], budgets: {}, feed: [], sav: new Set(), loans: [], allLoans: [], icon: {} };
+let D = { dues: [], notes: {}, accounts: [], bal: {}, cards: {}, cats: [], budgets: {}, feed: [], sav: new Set(), loans: [], allLoans: [], icon: {} };
 
 function toast(msg, bad) { const el = $('#toast'); el.textContent = msg; el.className = bad ? 'err' : ''; el.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => el.style.display = 'none', 3000); }
 
@@ -242,7 +242,7 @@ async function load() {
   await loadHabits();
   if (!OWNER) return render();
   const from = ymd(month), to = ymd(new Date(month.getFullYear(), month.getMonth() + 1, 1));
-  const [a, b, p, c, bu, f, m, nt, l] = await Promise.all([
+  const [a, b, p, c, bu, f, m, du, nt, l] = await Promise.all([
     SB.from('accounts').select('id,name,kind').is('archived_at', null).in('kind', ['cash', 'bank', 'credit_card']).order('created_at'),
     SB.from('account_balances').select('id,balance_minor'),
     SB.from('credit_profiles').select('card_id,limit_minor,statement_day,due_day'),
@@ -250,6 +250,7 @@ async function load() {
     SB.from('expense_budgets').select('category_id,amount_minor').eq('month', from),
     SB.from('expense_feed').select('*').gte('spent_on', from).lt('spent_on', to).order('spent_on', { ascending: false }),
     SB.from('expense_account_meta').select('*'),
+    SB.from('credit_due_state').select('card_id,due_date,title,kind,sequence,remaining_minor,cancelled').eq('cancelled', false).order('due_date').order('sequence'),
     SB.from('financial_notes').select('entity,target_id,notes').eq('effective_from', '0001-01-01'),
     SB.from('schedule_balances').select('id,title,kind,direction,amount_minor,remaining_minor,due_date,obligation_id').in('kind', ['debt', 'receivable']).order('due_date')
   ]);
@@ -261,6 +262,7 @@ async function load() {
   D.feed = f.data;
   D.sav = new Set((m.data || []).filter(r => r.savings).map(r => r.account_id));
   D.icon = {}; D.def = null; (m.data || []).forEach(r => { if (r.icon) D.icon[r.account_id] = r.icon; if (r.is_default) D.def = r.account_id; });
+  D.dues = (du.data || []).filter(r => !r.cancelled && Number(r.remaining_minor) > 0);
   D.notes = {}; (nt.data || []).forEach(r => D.notes[r.entity + ':' + r.target_id] = r.notes);
   D.allLoans = l.data || []; D.loans = D.allLoans.filter(r => Number(r.remaining_minor) > 0);
   const sn = await SB.rpc('salary_snapshot', { p_month: ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 1)) });
@@ -288,6 +290,12 @@ function totals() {
   D.feed.forEach(x => { const v = Number(x.amount_minor); if (x.kind === 'income') inc += v; else { exp += v; sp[x.category_id] = (sp[x.category_id] || 0) + v; } });
   const bud = D.cats.filter(c => c.kind === 'expense').reduce((s, c) => s + budgetOf(c), 0);
   return { sp, exp, inc, bud };
+}
+// Items due on the card's nearest due date: what this month's payment should cover.
+function cardDue(id) {
+  const ds = D.dues.filter(r => r.card_id === id); if (!ds.length) return null;
+  const date = ds[0].due_date, items = ds.filter(r => r.due_date === date);
+  return { date, items, total: sum(items, r => Number(r.remaining_minor)) };
 }
 function cardInfo(a) { const p = D.cards[a.id], owed = -(D.bal[a.id] || 0); return { owed, limit: p ? Number(p.limit_minor) : 0, avail: p ? Number(p.limit_minor) - owed : 0, p }; }
 
@@ -461,7 +469,7 @@ function rAccBody() {
   <div class="card"><div class="row"><h2>${t('savings')}</h2><b class="pos">${money(w.sav)}</b></div>${savings().map(row).join('') || `<p class="mute small">${t('noSav')}</p>`}</div>
   <div class="card"><h2>${t('cards')}</h2>
   ${D.accounts.filter(a => a.kind === 'credit_card').map(a => { const c = cardInfo(a); return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row" style="cursor:pointer" onclick="openAccNote('${a.id}')"><b>${accIcon(a)} ${esc(a.name)}${noteLine(noteOf('account', a.id))}</b><b class="neg">${money(c.owed)}</b></div>
-    <div class="row mute small"><span>${t('limit', { a: money(c.limit) })}</span><span>${t('avail', { a: money(c.avail) })}</span></div>${c.p ? `<div class="mute small">${t('stmt', { s: c.p.statement_day, d: c.p.due_day })}</div>` : ''}
+    <div class="row mute small"><span>${t('limit', { a: money(c.limit) })}</span><span>${t('avail', { a: money(c.avail) })}</span></div>${c.p ? `<div class="mute small">${t('stmt', { s: c.p.statement_day, d: c.p.due_day })}</div>` : ''}${cardDue(a.id) ? `<div class="row small" style="margin-top:4px"><span>${t('dueOnDate', { d: cardDue(a.id).date })}</span><b style="color:var(--amber)">${money(cardDue(a.id).total)}</b></div>` : ''}
     ${c.owed > 0 ? `<button class="ghost" style="margin-top:8px" onclick="openRepay('${a.id}')">${t('payCard')}</button>` : ''}</div>`; }).join('') || `<p class="mute small">${t('noCards', { link: mmLink() })}</p>`}</div>
   <div class="card"><div class="row"><h2>${t('lentTitle')}</h2><b class="pos">${money(w.lent)}</b></div>${lent.map(loanRow).join('') || `<p class="mute small">${t('none')}</p>`}</div>
   <div class="card"><div class="row"><h2>${t('oweTitle')}</h2><b class="neg">${money(w.owe)}</b></div>${owe.map(loanRow).join('') || `<p class="mute small">${t('none')}</p>`}</div>
@@ -714,10 +722,14 @@ async function saveSettle(btn) {
   catch (e) { btn.disabled = false; toast(errText(e), true); }
 }
 function openRepay(card) {
-  const c = cardInfo(accOf(card)); F = { key: crypto.randomUUID(), card };
+  const c = cardInfo(accOf(card)), due = cardDue(card); F = { key: crypto.randomUUID(), card };
+  const pick = v => `$('#ra').value=${v / 100}`;
   sheet(`${sheetHead(t('repayTitle', { c: esc(accOf(card).name) }))}
-  <p class="mute small">${t('dueAmt', { a: money(c.owed) })}</p>
-  <label for="ra">${t('amount')}</label><input id="ra" inputmode="decimal" dir="ltr" value="${c.owed / 100}">
+  ${due ? `<h2 style="font-size:15px;margin-top:12px">${t('dueOnDate', { d: due.date })}</h2>
+  ${due.items.map(r => `<div class="row small" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(r.title)}${r.kind === 'installment' ? ` <span class="mute">· ${t('inst_n', { n: r.sequence })}</span>` : ''}</span><b>${money(r.remaining_minor)}</b></div>`).join('')}
+  <div class="chips" style="margin-top:10px"><button type="button" class="chip on" onclick="${pick(due.total)};this.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===this))">${t('payDue', { a: money(due.total) })}</button><button type="button" class="chip" onclick="${pick(c.owed)};this.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===this))">${t('payAll', { a: money(c.owed) })}</button></div>`
+  : `<p class="mute small">${t('dueAmt', { a: money(c.owed) })}</p>`}
+  <label for="ra">${t('amount')}</label><input id="ra" inputmode="decimal" dir="ltr" value="${(due ? due.total : c.owed) / 100}">
   <label>${t('fromAcc')}</label>${accPick('rc')}
   ${noteIn('rn')}
   <button class="btn" style="margin-top:16px" onclick="saveRepay(this)">${t('repayBtn')}</button>`);
