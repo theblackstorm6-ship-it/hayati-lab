@@ -250,10 +250,10 @@ function render() {
   $('#app').innerHTML = (CONF.lab ? '<div class="lab">نسخة تجريبية: الأرقام هنا مش فلوسك الحقيقية</div>' : '') + ({ today: rToday, habits: rHabits, money: rMoney, me: rMe })[tab]();
 }
 function go(t) { tab = t; render(); scrollTo(0, 0); }
-const head = (t, sub) => `<div class="row" style="margin:6px 0 14px"><div><h1 style="margin:0">${t}</h1>${sub ? `<span class="mute small">${sub}</span>` : ''}</div>${tab !== 'today' ? `<button class="ghost small" onclick="go('today')">‹ اليوم</button>` : ''}</div>`;
+const head = (t, sub) => `<div class="row" style="margin:6px 0 14px"><div><h1 style="margin:0">${t}</h1>${sub ? `<span class="mute small">${sub}</span>` : ''}</div>${tab !== 'today' ? `<button class="ghost small" onclick="go('today')">› اليوم</button>` : ''}</div>`;
 function monthBar() {
-  return `<div class="row" style="margin-bottom:12px"><button class="ghost" onclick="shiftMonth(-1)" aria-label="الشهر السابق">›</button>
-  <b>${MONTHS[month.getMonth()]} ${month.getFullYear()}</b><button class="ghost" onclick="shiftMonth(1)" aria-label="الشهر التالي">‹</button></div>`;
+  return `<div class="row" style="margin-bottom:12px"><button class="ghost" onclick="shiftMonth(-1)" aria-label="الشهر السابق">‹</button>
+  <b>${MONTHS[month.getMonth()]} ${month.getFullYear()}</b><button class="ghost" onclick="shiftMonth(1)" aria-label="الشهر التالي">›</button></div>`;
 }
 function shiftMonth(n) { month = new Date(month.getFullYear(), month.getMonth() + n, 1); load(); }
 
