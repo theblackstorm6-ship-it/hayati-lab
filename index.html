@@ -619,7 +619,7 @@ async function saveAccount(btn) {
 function openTransfer() {
   F = { key: crypto.randomUUID() };
   sheet(`${sheetHead(t('transfer'))}
-  <label>${t('from')}</label>${accPick('tf')}<label>${t('to')}</label>${accPick('tt', '')}
+  <label>${t('from')}</label>${accPick('tf', undefined, true)}<label>${t('to')}</label>${accPick('tt', '')}
   <label for="ta">${t('amount')}</label><input id="ta" inputmode="decimal" dir="ltr">
   ${noteIn('tn')}
   <button class="btn" style="margin-top:16px" onclick="saveTransfer(this)">${t('transfer')}</button>`);
@@ -628,7 +628,10 @@ async function saveTransfer(btn) {
   const amt = Math.round((parseFloat($('#ta').value) || 0) * 100); if (amt <= 0) return toast(t('enterAmt'), true);
   if (!needAcc('tf', 'tt')) return; if ($('#tf').value === $('#tt').value) return toast(t('twoAccs'), true);
   btn.disabled = true;
-  try { await run('transfer', { from: $('#tf').value, to: $('#tt').value, amount_minor: amt, note: noteVal('tn') }, F.key); closeSheet(); toast(t('transferred', { a: money(amt) })); await load(); }
+  // From a credit card: recorded in My Money as a "سلف" item on the card, and the cash lands in the chosen account.
+  const card = D.accounts.find(a => a.id === $('#tf').value && a.kind === 'credit_card');
+  try { await (card ? run('card_cash', { card_id: card.id, to: $('#tt').value, amount_minor: amt, note: noteVal('tn') }, F.key)
+      : run('transfer', { from: $('#tf').value, to: $('#tt').value, amount_minor: amt, note: noteVal('tn') }, F.key)); closeSheet(); toast(t('transferred', { a: money(amt) })); await load(); }
   catch (e) { btn.disabled = false; toast(errText(e), true); }
 }
 // Notes live in My Money's notes table, so both apps show the same note.
@@ -639,9 +642,9 @@ async function saveNote(entity, id, notes) { await run('note', { entity, id, not
 const noteLine = n => n ? `<br><span class="mute small">📝 ${esc(n)}</span>` : '';
 // Account chips with balances, so every money action says clearly where it comes from or goes to.
 const defAcc = () => (D.accounts.find(a => a.id === D.def) || spendable()[0] || {}).id || '';
-function accPick(id, pre) {
+function accPick(id, pre, cards) {
   const v = pre === undefined ? defAcc() : pre;
-  return `<input type="hidden" id="${id}" value="${v}"><div class="chips">${D.accounts.filter(a => a.kind !== 'credit_card').map(a =>
+  return `<input type="hidden" id="${id}" value="${v}"><div class="chips">${D.accounts.filter(a => cards || a.kind !== 'credit_card').map(a =>
     `<button type="button" class="chip${a.id === v ? ' on' : ''}" onclick="pickAcc('${id}','${a.id}',this)">${accIcon(a)} ${esc(a.name)} <span class="mute small">${money(D.bal[a.id] || 0)}</span></button>`).join('')}</div>`;
 }
 function pickAcc(id, v, el) { $('#' + id).value = v; el.parentNode.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); }
