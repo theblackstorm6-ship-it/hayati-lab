@@ -41,6 +41,7 @@ h2{font-size:16px;margin:0 0 8px}
 .neg{color:var(--red)}.pos{color:#8cb4ff}
 .btn{border:0;border-radius:14px;background:var(--acc);color:#fff;font-weight:700;padding:13px 18px;font-size:16px;width:100%}
 .ghost{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:9px 14px}
+.ghost.small{padding:5px 10px;font-size:12px}
 .danger{color:var(--red);border-color:#5a2a24}
 input,select{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:16px;min-width:0}
 label{display:block;font-size:13px;color:var(--mute);margin:12px 0 6px}
@@ -82,24 +83,28 @@ const ERR = {
   EX_CARD_INCOME: 'مينفعش تسجّل دخل على بطاقة الكريدت', EX_UNAVAILABLE: 'العملية دي مبقتش موجودة',
   CW_STALE: 'البطاقة اتغيّرت، افتح الشاشة تاني', CW_FUTURE: 'مينفعش تاريخ في المستقبل', CW_AMOUNT: 'المبلغ غلط',
   CW_UNAVAILABLE: 'البطاقة مش جاهزة', 'Journal unavailable': 'العملية دي مينفعش تتلغي من هنا',
-  'Access denied': 'الحساب ده مش مسموح له بالفلوس'
+  'Access denied': 'الحساب ده مش مسموح له بالفلوس', 'Invalid settlement': 'المبلغ أكبر من الباقي، أو اختار حساب كاش أو بنك',
+  'Invalid obligation': 'بيانات السلفة ناقصة', 'Cash/bank account required': 'اختار حساب كاش أو بنك', CW_ACCOUNT: 'اختار حساب كاش أو بنك',
+  CW_PERIODS: 'عدد الشهور من 1 لـ 120', CW_DUE: 'ميعاد القسط غلط', 'Invalid repayment': 'المبلغ أكبر من المستحق'
 };
 const errText = e => { const m = (e && (e.message || e)) + ''; for (const k in ERR) if (m.includes(k)) return ERR[k]; return 'حصل خطأ: ' + m; };
 
 let HAB = null, USER = null, OWNER = false, tab = 'home', sub = 'over', month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-let D = { accounts: [], bal: {}, cards: {}, cats: [], budgets: {}, feed: [] };
+let D = { accounts: [], bal: {}, cards: {}, cats: [], budgets: {}, feed: [], sav: new Set(), loans: [] };
 
 function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'err' : ''; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 3000); }
 
 async function load() {
   const from = ymd(month), to = ymd(new Date(month.getFullYear(), month.getMonth() + 1, 1));
-  const [a, b, p, c, bu, f] = await Promise.all([
+  const [a, b, p, c, bu, f, m, l] = await Promise.all([
     SB.from('accounts').select('id,name,kind').is('archived_at', null).in('kind', ['cash', 'bank', 'credit_card']).order('created_at'),
     SB.from('account_balances').select('id,balance_minor'),
     SB.from('credit_profiles').select('card_id,limit_minor,statement_day,due_day'),
     SB.from('expense_categories').select('*').eq('archived', false).order('sort').order('created_at'),
     SB.from('expense_budgets').select('category_id,amount_minor').eq('month', from),
-    SB.from('expense_feed').select('*').gte('spent_on', from).lt('spent_on', to).order('spent_on', { ascending: false })
+    SB.from('expense_feed').select('*').gte('spent_on', from).lt('spent_on', to).order('spent_on', { ascending: false }),
+    SB.from('expense_account_meta').select('account_id,savings'),
+    SB.from('schedule_balances').select('id,title,kind,direction,remaining_minor,due_date').in('kind', ['debt', 'receivable']).order('due_date')
   ]);
   const bad = [a, b, p, c, bu, f].find(r => r.error);
   if (bad) return toast(errText(bad.error), true);
@@ -107,13 +112,26 @@ async function load() {
   D.cards = {}; p.data.forEach(r => D.cards[r.card_id] = r);
   D.cats = c.data; D.budgets = {}; bu.data.forEach(r => D.budgets[r.category_id] = Number(r.amount_minor));
   D.feed = f.data;
+  D.sav = new Set((m.data || []).filter(r => r.savings).map(r => r.account_id));
+  D.loans = (l.data || []).filter(r => Number(r.remaining_minor) > 0);
   const h = await SB.from('habit_docs').select('data').eq('col', 'days').eq('id', ymd(new Date())).maybeSingle();
   HAB = h.data ? { due: (h.data.data.due || []).length, done: (h.data.data.done || []).length } : { due: 0, done: 0 };
   render();
 }
 const catOf = id => D.cats.find(c => c.id === id) || { name: 'غير مصنّف', color: '#777777', kind: 'expense' };
 const accOf = id => D.accounts.find(a => a.id === id) || { name: '؟', kind: '' };
-const accKind = k => k === 'credit_card' ? 'كريدت' : k === 'bank' ? 'فيزا / بنك' : 'كاش';
+const accKind = (k, id) => k === 'credit_card' ? 'كريدت' : D.sav.has(id) ? 'ادخار' : k === 'bank' ? 'فيزا / بنك' : 'كاش';
+const head = t => `<div class="row"><h1>${t}</h1><button class="ghost" onclick="go('home')">‹ الرئيسية</button></div>`;
+const spendable = () => D.accounts.filter(a => a.kind !== 'credit_card' && !D.sav.has(a.id));
+const savings = () => D.accounts.filter(a => D.sav.has(a.id));
+const sum = (xs, f) => xs.reduce((s, x) => s + f(x), 0);
+function worth() {
+  const cash = sum(spendable(), a => D.bal[a.id] || 0), sav = sum(savings(), a => D.bal[a.id] || 0);
+  const cards = sum(D.accounts.filter(a => a.kind === 'credit_card'), a => cardInfo(a).owed);
+  const lent = sum(D.loans.filter(x => x.kind === 'receivable'), x => Number(x.remaining_minor));
+  const owe = sum(D.loans.filter(x => x.kind === 'debt'), x => Number(x.remaining_minor));
+  return { cash, sav, cards, lent, owe, net: cash + sav + lent - owe - cards };
+}
 const budgetOf = c => D.budgets[c.id] ?? Number(c.budget_minor);
 function totals() {
   const sp = {}; let exp = 0, inc = 0;
@@ -143,22 +161,29 @@ function monthBar() {
 function shiftMonth(n) { month = new Date(month.getFullYear(), month.getMonth() + n, 1); load(); }
 
 function rHome() {
-  const t = totals(), cashAcc = D.accounts.filter(a => a.kind !== 'credit_card'), cards = D.accounts.filter(a => a.kind === 'credit_card');
-  const cash = cashAcc.reduce((s, a) => s + (D.bal[a.id] || 0), 0);
+  const t = totals(), w = worth(), cards = D.accounts.filter(a => a.kind === 'credit_card');
   const now = new Date(), daysLeft = Math.max(1, new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() - (now.getMonth() === month.getMonth() ? now.getDate() : 0) + 1);
   const left = t.bud - t.exp, pct = t.bud ? Math.min(100, t.exp / t.bud * 100) : 0;
+  const line = (l, v, cls) => `<div class="row" style="padding:6px 0"><span class="mute small">${l}</span><b class="${cls || ''}">${money(v)}</b></div>`;
   const hb = HAB ? `<a class="card" href="habits/" style="display:block;color:inherit;text-decoration:none"><div class="row"><span class="mute small">عادات اليوم</span><span class="mute small">فتح العادات ‹</span></div>
   <div class="big">${HAB.done} <span class="mute small">من ${HAB.due}</span></div><div class="bar"><i style="width:${HAB.due ? HAB.done / HAB.due * 100 : 0}%;background:var(--acc)"></i></div></a>` : '';
-  return `<div class="row"><h1>الرئيسية</h1><button class="ghost" onclick="go('set')" aria-label="الإعدادات">الإعدادات</button></div>${hb}${monthBar()}
-  <div class="g2"><div class="card"><span class="mute small">الدخل</span><div class="big pos">${money(t.inc)}</div></div>
-  <div class="card"><span class="mute small">المصروف</span><div class="big neg">${money(t.exp)}</div></div></div>
-  <div class="card"><div class="row"><span class="mute small">الميزانية</span><span class="mute small">${left >= 0 ? 'متاح يوميًا ' + money(left / daysLeft) : 'زيادة ' + money(-left)}</span></div>
+  const quick = `<div class="g2" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px">
+    <button class="ghost" onclick="openAdd('expense')">− مصروف</button><button class="ghost" onclick="openAdd('income')">+ دخل</button>
+    <button class="ghost" onclick="openTransfer()">تحويل</button><button class="ghost" onclick="openLoan()">سلفة</button></div>`;
+  const recent = D.feed.slice(0, 4).map(x => { const c = catOf(x.category_id); return `<div class="row" style="padding:6px 0"><span><span class="dot" style="display:inline-block;background:${c.color}"></span> ${esc(c.name)} <span class="mute small">${x.spent_on.slice(5)}</span></span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${money(x.amount_minor)}</b></div>`; }).join('');
+  const loans = D.loans.slice(0, 3).map(x => `<div class="row" style="padding:6px 0"><span>${esc(x.title)} <span class="mute small">${x.kind === 'receivable' ? 'ليك' : 'عليك'}</span></span><b class="${x.kind === 'receivable' ? 'pos' : 'neg'}">${money(x.remaining_minor)}</b></div>`).join('');
+  return `<div class="row"><h1>الرئيسية</h1><button class="ghost" onclick="go('set')">الإعدادات</button></div>${hb}${quick}
+  <div class="card"><div class="row"><span class="mute small">صافي فلوسك</span><button class="ghost small" onclick="go('acc')">الحسابات ‹</button></div><div class="big">${money(w.net)}</div>
+  ${line('كاش وبنوك', w.cash)}${w.sav ? line('ادخار', w.sav, 'pos') : ''}${w.cards ? line('على الكريدت', w.cards, 'neg') : ''}${w.lent ? line('ليك عند الناس', w.lent, 'pos') : ''}${w.owe ? line('عليك للناس', w.owe, 'neg') : ''}</div>
+  ${monthBar()}
+  <div class="card" onclick="sub='bud';go('exp')" style="cursor:pointer"><div class="row"><span class="mute small">مصروف الشهر</span><span class="mute small">${left >= 0 ? 'متاح يوميًا ' + money(left / daysLeft) : 'زيادة ' + money(-left)}</span></div>
   <div class="big">${money(t.exp)} <span class="mute small">من ${money(t.bud)}</span></div>
-  <div class="bar"><i style="width:${pct}%;background:${pct > 100 ? 'var(--red)' : pct > 85 ? 'var(--amber)' : 'var(--acc)'}"></i></div></div>
-  <div class="card"><div class="row"><span class="mute small">كاش وبنوك</span><b>${money(cash)}</b></div>
-  ${cards.map(a => { const c = cardInfo(a); return `<div class="row" style="margin-top:10px"><span class="mute small">${esc(a.name)} (كريدت)</span><span><b class="neg">${money(c.owed)}</b> <span class="mute small">متاح ${money(c.avail)}</span></span></div>`; }).join('')}
-  </div>
-  ${D.accounts.length ? '' : `<div class="card"><h2>ابدأ من هنا</h2><p class="mute small">ضيف حساباتك (كاش، بنك) من تاب الحسابات، وتصنيفاتك من الإعدادات.</p></div>`}`;
+  <div class="bar"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--red)' : pct > 85 ? 'var(--amber)' : 'var(--acc)'}"></i></div>
+  <div class="row" style="margin-top:8px"><span class="mute small">دخل الشهر</span><b class="pos">${money(t.inc)}</b></div></div>
+  ${cards.length ? `<div class="card"><h2>الكريدت</h2>${cards.map(a => { const c = cardInfo(a); return `<div class="row" style="padding:6px 0"><span>${esc(a.name)} <span class="mute small">متاح ${money(c.avail)}</span></span><b class="neg">${money(c.owed)}</b></div>`; }).join('')}</div>` : ''}
+  ${loans ? `<div class="card"><div class="row"><h2>السلف</h2><button class="ghost small" onclick="go('acc')">الكل ‹</button></div>${loans}</div>` : ''}
+  ${recent ? `<div class="card"><div class="row"><h2>آخر العمليات</h2><button class="ghost small" onclick="sub='tx';go('exp')">الكل ‹</button></div>${recent}</div>` : ''}
+  ${D.accounts.length ? '' : `<div class="card"><h2>ابدأ من هنا</h2><p class="mute small">ضيف حساباتك (كاش، بنك، ادخار) من تاب الحسابات.</p></div>`}`;
 }
 
 function rExp() {
@@ -174,33 +199,40 @@ function rExp() {
   } else if (sub === 'tx') {
     let last = '';
     body = D.feed.map(x => { const c = catOf(x.category_id), a = accOf(x.account_id), head = x.spent_on !== last ? `<p class="mute small" style="margin:14px 4px 6px">${x.spent_on}</p>` : ''; last = x.spent_on;
-      return head + `<button class="tx" onclick="openEdit('${x.id}')"><span class="dot" style="background:${c.color}"></span><span class="t"><b>${esc(c.name)}</b><small>${esc(x.note || '')}${x.note ? ' · ' : ''}${esc(a.name)} (${accKind(a.kind)})${x.origin === 'my_money' ? ' · من ماي مني' : ''}</small></span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${x.kind === 'income' ? '+' : '−'}${money(x.amount_minor)}</b></button>`; }).join('') || '<p class="mute">مفيش عمليات في الشهر ده.</p>';
+      return head + `<button class="tx" onclick="openEdit('${x.id}')"><span class="dot" style="background:${c.color}"></span><span class="t"><b>${esc(c.name)}</b><small>${esc(x.note || '')}${x.note ? ' · ' : ''}${esc(a.name)} (${accKind(a.kind, a.id)})${x.origin === 'my_money' ? ' · من ماي مني' : ''}</small></span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${x.kind === 'income' ? '+' : '−'}${money(x.amount_minor)}</b></button>`; }).join('') || '<p class="mute">مفيش عمليات في الشهر ده.</p>';
   } else {
     body = `<div class="card"><span class="mute small">الميزانية الشهرية</span><div class="big">${money(t.bud)}</div><span class="mute small">المتبقي ${money(Math.max(0, t.bud - t.exp))}</span></div>` +
       D.cats.filter(c => c.kind === 'expense').map(c => { const s = t.sp[c.id] || 0, b = budgetOf(c), p = b ? s / b * 100 : 0;
         return `<div class="card"><div class="row"><b>${esc(c.name)}</b><span class="${s > b ? 'neg' : 'mute'} small">${s > b ? 'زيادة ' + money(s - b) : 'متبقي ' + money(b - s)}</span></div>
         <div class="bar"><i style="width:${Math.min(100, p)}%;background:${p > 100 ? '#ef6b5b' : p > 85 ? '#e7b04a' : c.color}"></i></div><span class="mute small">${money(s)} من ${money(b)}</span></div>`; }).join('');
   }
-  return `<h1>المصاريف</h1>${monthBar()}<div class="seg">${seg}</div>${body}`;
+  return `${head('المصاريف')}${monthBar()}<div class="seg">${seg}</div>${body}`;
 }
 
 function rAcc() {
-  const list = k => D.accounts.filter(a => k === 'credit_card' ? a.kind === k : a.kind !== 'credit_card');
-  const cash = list('x').reduce((s, a) => s + (D.bal[a.id] || 0), 0);
-  return `<h1>الحسابات</h1>
-  <div class="card"><div class="row"><h2>كاش وبنوك (فيزا)</h2><b>${money(cash)}</b></div>
-  ${list('x').map(a => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${esc(a.name)} <span class="mute small">${accKind(a.kind)}</span></span><b>${money(D.bal[a.id] || 0)}</b></div>`).join('') || '<p class="mute small">مفيش حسابات.</p>'}</div>
+  const w = worth();
+  const row = a => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${esc(a.name)} <span class="mute small">${accKind(a.kind, a.id)}</span></span><b>${money(D.bal[a.id] || 0)}</b></div>`;
+  const loanRow = x => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${esc(x.title)}<br><span class="mute small">${x.due_date}</span></span>
+    <span><b class="${x.kind === 'receivable' ? 'pos' : 'neg'}">${money(x.remaining_minor)}</b> <button class="ghost small" onclick="openSettle('${x.id}')">${x.kind === 'receivable' ? 'استلمت' : 'سدّدت'}</button></span></div>`;
+  const lent = D.loans.filter(x => x.kind === 'receivable'), owe = D.loans.filter(x => x.kind === 'debt');
+  return `${head('الحسابات')}
+  <div class="card"><span class="mute small">صافي فلوسك</span><div class="big">${money(w.net)}</div></div>
+  <div class="card"><div class="row"><h2>كاش وبنوك (فيزا)</h2><b>${money(w.cash)}</b></div>${spendable().map(row).join('') || '<p class="mute small">مفيش حسابات.</p>'}</div>
+  <div class="card"><div class="row"><h2>ادخار</h2><b class="pos">${money(w.sav)}</b></div>${savings().map(row).join('') || '<p class="mute small">مفيش حسابات ادخار.</p>'}</div>
   <div class="card"><h2>بطاقات الكريدت</h2>
-  ${list('credit_card').map(a => { const c = cardInfo(a); return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row"><b>${esc(a.name)}</b><b class="neg">${money(c.owed)}</b></div>
-    <div class="row mute small"><span>الحد ${money(c.limit)}</span><span>المتاح ${money(c.avail)}</span></div>${c.p ? `<div class="mute small">الكشف يوم ${c.p.statement_day} · السداد يوم ${c.p.due_day}</div>` : ''}</div>`; }).join('') || '<p class="mute small">مفيش بطاقات.</p>'}</div>
-  <button class="ghost" style="width:100%;margin-bottom:10px" onclick="openAccount()">+ حساب كاش أو بنك</button>
-  <button class="ghost" style="width:100%" onclick="openTransfer()">تحويل بين حساباتك</button>`;
+  ${D.accounts.filter(a => a.kind === 'credit_card').map(a => { const c = cardInfo(a); return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row"><b>${esc(a.name)}</b><b class="neg">${money(c.owed)}</b></div>
+    <div class="row mute small"><span>الحد ${money(c.limit)}</span><span>المتاح ${money(c.avail)}</span></div>${c.p ? `<div class="mute small">الكشف يوم ${c.p.statement_day} · السداد يوم ${c.p.due_day}</div>` : ''}
+    ${c.owed > 0 ? `<button class="ghost" style="margin-top:8px" onclick="openRepay('${a.id}')">سداد البطاقة</button>` : ''}</div>`; }).join('') || '<p class="mute small">مفيش بطاقات.</p>'}</div>
+  <div class="card"><div class="row"><h2>سلف ليك عند الناس</h2><b class="pos">${money(w.lent)}</b></div>${lent.map(loanRow).join('') || '<p class="mute small">مفيش.</p>'}</div>
+  <div class="card"><div class="row"><h2>سلف عليك للناس</h2><b class="neg">${money(w.owe)}</b></div>${owe.map(loanRow).join('') || '<p class="mute small">مفيش.</p>'}</div>
+  <div class="g2"><button class="ghost" onclick="openAccount()">+ حساب</button><button class="ghost" onclick="openLoan()">+ سلفة</button></div>
+  <button class="ghost" style="width:100%;margin-top:10px" onclick="openTransfer()">تحويل بين حساباتك</button>`;
 }
 
 function rSet() {
   const row = c => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span><span class="dot" style="display:inline-block;background:${c.color}"></span> ${esc(c.name)}</span>
     ${c.kind === 'expense' ? `<input style="width:120px;direction:ltr" inputmode="decimal" aria-label="ميزانية ${esc(c.name)}" value="${Number(c.budget_minor) / 100}" onchange="setBudget('${c.id}',this.value)">` : '<span class="mute small">دخل</span>'}</div>`;
-  return `<h1>الإعدادات</h1>
+  return `${head('الإعدادات')}
   <div class="card"><h2>تصنيفات المصاريف والميزانية الشهرية</h2>${D.cats.filter(c => c.kind === 'expense').map(row).join('') || '<p class="mute small">مفيش.</p>'}</div>
   <div class="card"><h2>تصنيفات الدخل</h2>${D.cats.filter(c => c.kind === 'income').map(row).join('') || '<p class="mute small">مفيش.</p>'}</div>
   <button class="ghost" style="width:100%;margin-bottom:10px" onclick="openCategory()">+ تصنيف جديد</button>
@@ -221,16 +253,17 @@ let F = null; // open form state
 function closeSheet() { $('#sheet').innerHTML = ''; F = null; }
 function sheet(html) { $('#sheet').innerHTML = `<div class="sheet" onclick="if(event.target===this)closeSheet()"><div>${html}</div></div>`; }
 function openAdd(kind) {
-  F = { mode: 'add', key: crypto.randomUUID(), kind: kind || 'expense', cat: null, acc: null, amt: '', date: ymd(new Date()), note: '' };
+  F = { mode: 'add', key: crypto.randomUUID(), kind: kind || 'expense', cat: null, acc: null, amt: '', date: ymd(new Date()), note: '', plan: 'buy', periods: '12', fee: '' };
   const pref = D.accounts.find(a => a.kind === 'cash') || D.accounts[0]; if (pref) F.acc = pref.id;
   drawForm();
 }
 function openEdit(id) {
   const x = D.feed.find(f => f.id === id); if (!x) return;
   if (x.origin === 'my_money') return toast('دي اتسجلت من ماي مني، عدّلها من هناك');
-  F = { mode: 'edit', id, key: crypto.randomUUID(), kind: x.kind, cat: x.category_id, acc: x.account_id, amt: String(Number(x.amount_minor) / 100), date: x.spent_on, note: x.note || '' };
+  F = { mode: 'edit', id, key: crypto.randomUUID(), kind: x.kind, cat: x.category_id, acc: x.account_id, amt: String(Number(x.amount_minor) / 100), date: x.spent_on, note: x.note || '', plan: 'buy', periods: '12', fee: '' };
   drawForm();
 }
+function instMonthly() { const a = parseFloat(String(F.amt).replace(/,/g, '')) || 0, f = parseFloat(F.fee) || 0, n = parseInt(F.periods) || 1; return money((a + f) / n * 100); }
 function drawForm() {
   const cats = D.cats.filter(c => c.kind === F.kind), accs = D.accounts.filter(a => F.kind === 'income' ? a.kind !== 'credit_card' : true);
   const cardSel = accOf(F.acc).kind === 'credit_card' ? cardInfo(accOf(F.acc)) : null;
@@ -238,8 +271,12 @@ function drawForm() {
   ${F.mode === 'add' ? `<div class="seg" style="margin-top:12px"><button class="${F.kind === 'expense' ? 'on' : ''}" onclick="F.kind='expense';F.cat=null;drawForm()">مصروف</button><button class="${F.kind === 'income' ? 'on' : ''}" onclick="F.kind='income';F.cat=null;if(accOf(F.acc).kind==='credit_card')F.acc=null;drawForm()">دخل</button></div>` : ''}
   <input class="amt" id="fa" inputmode="decimal" placeholder="0" value="${esc(F.amt)}" oninput="F.amt=this.value" aria-label="المبلغ">
   <label>التصنيف</label><div class="chips">${cats.map(c => `<button class="chip ${F.cat === c.id ? 'on' : ''}" onclick="F.cat='${c.id}';drawForm()"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</button>`).join('') || '<span class="mute small">ضيف تصنيفات من الإعدادات</span>'}</div>
-  <label>${F.kind === 'income' ? 'يدخل على' : 'هتدفع من'}</label><div class="chips">${accs.map(a => `<button class="chip ${F.acc === a.id ? 'on' : ''}" onclick="F.acc='${a.id}';drawForm()">${esc(a.name)} <span class="mute small">${accKind(a.kind)}</span></button>`).join('')}</div>
-  ${cardSel ? `<p class="small" style="color:var(--amber)">على الكريدت: هيدخل كشف البطاقة. المتاح دلوقتي ${money(cardSel.avail)}.</p>` : ''}
+  <label>${F.kind === 'income' ? 'يدخل على' : 'هتدفع من'}</label><div class="chips">${accs.map(a => `<button class="chip ${F.acc === a.id ? 'on' : ''}" onclick="F.acc='${a.id}';drawForm()">${esc(a.name)} <span class="mute small">${accKind(a.kind, a.id)}</span></button>`).join('')}</div>
+  ${cardSel && F.kind === 'expense' ? `<p class="small" style="color:var(--amber)">على الكريدت بقوانين ماي مني. المتاح دلوقتي ${money(cardSel.avail)}.</p>
+  <div class="seg"><button class="${F.plan !== 'installment' ? 'on' : ''}" onclick="F.plan='buy';drawForm()">شراء عادي</button><button class="${F.plan === 'installment' ? 'on' : ''}" onclick="F.plan='installment';drawForm()">تقسيط</button></div>
+  ${F.plan === 'installment' ? `<div class="g2"><div><label for="fp">عدد الشهور</label><input id="fp" inputmode="numeric" dir="ltr" value="${esc(F.periods)}" oninput="F.periods=this.value;$('#fm').textContent=instMonthly()"></div>
+  <div><label for="ff">مصاريف أو فوايد (لو فيه)</label><input id="ff" inputmode="decimal" dir="ltr" value="${esc(F.fee)}" oninput="F.fee=this.value;$('#fm').textContent=instMonthly()"></div></div>
+  <p class="mute small">القسط الشهري تقريبًا: <b id="fm">${instMonthly()}</b></p>` : ''}` : ''}
   <div class="g2"><div><label for="fd">التاريخ</label><input id="fd" type="date" max="${ymd(new Date())}" value="${F.date}" onchange="F.date=this.value" dir="ltr"></div>
   <div><label for="fn">ملاحظة</label><input id="fn" maxlength="200" value="${esc(F.note)}" oninput="F.note=this.value"></div></div>
   <button class="btn" style="margin-top:16px" id="fs" onclick="saveForm()">${F.mode === 'edit' ? 'حفظ التعديل' : 'حفظ'}</button>
@@ -258,6 +295,10 @@ async function saveForm() {
   try {
     const data = { category_id: F.cat, account_id: F.acc, amount_minor: amt, date: F.date, note: F.note.trim() };
     if (F.mode === 'edit') data.id = F.id;
+    if (accOf(F.acc).kind === 'credit_card' && F.kind === 'expense' && F.plan === 'installment') {
+      const n = parseInt(F.periods); if (!(n >= 2 && n <= 120)) throw new Error('عدد الشهور من 2 لـ 120');
+      Object.assign(data, { plan: 'installment', periods: n, fee_minor: Math.round((parseFloat(F.fee) || 0) * 100) });
+    }
     await run(F.mode, data, F.key);
     const msg = (F.kind === 'income' ? 'اتسجّل دخل ' : 'اتسجّل ') + money(amt) + ' · ' + accOf(F.acc).name;
     closeSheet(); toast(msg); await load();
@@ -271,14 +312,14 @@ function openAccount() {
   F = { key: crypto.randomUUID() };
   sheet(`<div class="row"><h2 style="margin:0">حساب جديد</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
   <label for="an">الاسم</label><input id="an" maxlength="80" placeholder="مثلًا: CIB المرتب">
-  <label for="ak">النوع</label><select id="ak"><option value="cash">كاش</option><option value="bank">بنك / فيزا</option></select>
+  <label for="ak">النوع</label><select id="ak"><option value="cash">كاش</option><option value="bank">بنك / فيزا</option><option value="savings">ادخار</option></select>
   <label for="ab">الرصيد الحالي</label><input id="ab" inputmode="decimal" dir="ltr" placeholder="0">
   <button class="btn" style="margin-top:16px" onclick="saveAccount(this)">إضافة</button>`);
 }
 async function saveAccount(btn) {
   const name = $('#an').value.trim(); if (!name) return toast('اكتب اسم الحساب', true);
   btn.disabled = true;
-  try { await run('open_account', { name, kind: $('#ak').value, amount_minor: Math.round((parseFloat($('#ab').value) || 0) * 100) }, F.key); closeSheet(); toast('اتضاف ' + name); await load(); }
+  try { const k = $('#ak').value; await run('open_account', { name, kind: k === 'savings' ? 'bank' : k, savings: k === 'savings', amount_minor: Math.round((parseFloat($('#ab').value) || 0) * 100) }, F.key); closeSheet(); toast('اتضاف ' + name); await load(); }
   catch (e) { btn.disabled = false; toast(errText(e), true); }
 }
 function openTransfer() {
@@ -294,6 +335,54 @@ async function saveTransfer(btn) {
   if ($('#tf').value === $('#tt').value) return toast('اختار حسابين مختلفين', true);
   btn.disabled = true;
   try { await run('transfer', { from: $('#tf').value, to: $('#tt').value, amount_minor: amt }, F.key); closeSheet(); toast('اتحوّل ' + money(amt)); await load(); }
+  catch (e) { btn.disabled = false; toast(errText(e), true); }
+}
+const cashOpts = () => D.accounts.filter(a => a.kind !== 'credit_card').map(a => `<option value="${a.id}">${esc(a.name)} (${accKind(a.kind, a.id)})</option>`).join('');
+function openLoan() {
+  F = { key: crypto.randomUUID(), dir: 'lent' };
+  const draw = () => sheet(`<div class="row"><h2 style="margin:0">سلفة جديدة</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
+  <div class="seg" style="margin-top:12px"><button class="${F.dir === 'lent' ? 'on' : ''}" onclick="F.dir='lent';openLoan.d()">سلّفت حد</button><button class="${F.dir === 'borrowed' ? 'on' : ''}" onclick="F.dir='borrowed';openLoan.d()">استلفت من حد</button></div>
+  <label for="ln">${F.dir === 'lent' ? 'سلّفت مين' : 'استلفت من مين'}</label><input id="ln" maxlength="120" value="${esc(F.name || '')}" oninput="F.name=this.value">
+  <label for="la">المبلغ</label><input id="la" inputmode="decimal" dir="ltr" value="${esc(F.amt || '')}" oninput="F.amt=this.value">
+  <label for="lc">${F.dir === 'lent' ? 'خرجت من' : 'دخلت على'}</label><select id="lc">${cashOpts()}</select>
+  <label for="ld">ميعاد الرجوع</label><input id="ld" type="date" dir="ltr" value="${F.due || ymd(new Date())}" onchange="F.due=this.value">
+  <button class="btn" style="margin-top:16px" onclick="saveLoan(this)">حفظ</button>`);
+  openLoan.d = draw; draw();
+}
+async function saveLoan(btn) {
+  const amt = Math.round((parseFloat($('#la').value) || 0) * 100), title = $('#ln').value.trim();
+  if (!title) return toast('اكتب الاسم', true); if (amt <= 0) return toast('اكتب المبلغ', true);
+  btn.disabled = true;
+  try { await run('loan', { direction: F.dir, title, amount_minor: amt, account_id: $('#lc').value, due: $('#ld').value }, F.key); closeSheet(); toast('اتسجّلت السلفة'); await load(); }
+  catch (e) { btn.disabled = false; toast(errText(e), true); }
+}
+function openSettle(id) {
+  const x = D.loans.find(l => l.id === id); if (!x) return;
+  F = { key: crypto.randomUUID(), id };
+  sheet(`<div class="row"><h2 style="margin:0">${x.kind === 'receivable' ? 'استلمت من ' : 'سدّدت لـ '}${esc(x.title)}</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
+  <p class="mute small">الباقي ${money(x.remaining_minor)}</p>
+  <label for="sa">المبلغ</label><input id="sa" inputmode="decimal" dir="ltr" value="${Number(x.remaining_minor) / 100}">
+  <label for="sc">${x.kind === 'receivable' ? 'دخلت على' : 'خرجت من'}</label><select id="sc">${cashOpts()}</select>
+  <button class="btn" style="margin-top:16px" onclick="saveSettle(this)">حفظ</button>`);
+}
+async function saveSettle(btn) {
+  const amt = Math.round((parseFloat($('#sa').value) || 0) * 100); if (amt <= 0) return toast('اكتب المبلغ', true);
+  btn.disabled = true;
+  try { await run('loan_settle', { schedule_id: F.id, account_id: $('#sc').value, amount_minor: amt }, F.key); closeSheet(); toast('اتسجّل'); await load(); }
+  catch (e) { btn.disabled = false; toast(errText(e), true); }
+}
+function openRepay(card) {
+  const c = cardInfo(accOf(card)); F = { key: crypto.randomUUID(), card };
+  sheet(`<div class="row"><h2 style="margin:0">سداد ${esc(accOf(card).name)}</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
+  <p class="mute small">المستحق ${money(c.owed)}</p>
+  <label for="ra">المبلغ</label><input id="ra" inputmode="decimal" dir="ltr" value="${c.owed / 100}">
+  <label for="rc">من حساب</label><select id="rc">${cashOpts()}</select>
+  <button class="btn" style="margin-top:16px" onclick="saveRepay(this)">سداد</button>`);
+}
+async function saveRepay(btn) {
+  const amt = Math.round((parseFloat($('#ra').value) || 0) * 100); if (amt <= 0) return toast('اكتب المبلغ', true);
+  btn.disabled = true;
+  try { await run('card_repay', { card_id: F.card, account_id: $('#rc').value, amount_minor: amt }, F.key); closeSheet(); toast('اتسدّد ' + money(amt)); await load(); }
   catch (e) { btn.disabled = false; toast(errText(e), true); }
 }
 const COLORS = ['#e7a15a', '#8fb3a0', '#e7c25a', '#b99be6', '#ef7b6b', '#e070b0', '#6aa7f0', '#c58a8a', '#4fbf93'];
