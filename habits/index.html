@@ -624,9 +624,20 @@ if('serviceWorker'in navigator&&location.protocol==='https:')0;
 </script>
 <a href="../" style="position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;z-index:50;background:#2563eb;color:#fff;font-weight:700;border-radius:99px;padding:7px 14px;text-decoration:none;font-size:14px">‹ الرئيسية</a>
 <script>
-// Opened from Hayati: the phone's back button returns to Hayati instead of stepping through this app's pages.
+// Opened from Hayati: add a Hayati tab to this app's own bottom bar, built like the tabs beside it.
 (() => { let h = null; try { h = sessionStorage.getItem('hayati-back'); } catch {} if (!h) return;
-  history.pushState({ hayatiBack: 1 }, ''); addEventListener('popstate', () => location.replace(h)); })();
+  const add = () => {
+    const nav = document.querySelector('nav'); if (!nav || nav.querySelector('[data-hayati]')) return;
+    const src = [...nav.children].find(x => !x.classList.contains('central-add') && x.querySelector('svg')); if (!src) return;
+    const s = src.querySelector('svg'), w = s.getAttribute('width') || 24;
+    const el = document.createElement(src.tagName); el.className = src.className; el.dataset.hayati = '1';
+    el.innerHTML = `<svg viewBox="0 0 24 24" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>`;
+    el.append(document.documentElement.lang === 'en' ? 'Hayati' : 'حياتي');
+    if (el.tagName === 'A') el.href = h; else { el.type = 'button'; el.onclick = () => location.href = h; }
+    nav.append(el);
+  };
+  new MutationObserver(add).observe(document.body, { childList: true, subtree: true }); add();
+})();
 </script>
 </body>
 </html>
