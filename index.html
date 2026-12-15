@@ -51,6 +51,10 @@ h2{font-size:16px;margin:0 0 8px}
 .ghost.small{padding:5px 10px;font-size:12px}
 .danger{color:var(--red);border-color:#5a2a24}
 input,select,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:16px;min-width:0}
+/* iPhone Safari draws date fields wider and taller than other inputs; give every one-line field the same box */
+input,select{display:block;height:48px;line-height:22px}
+input[type=date]{-webkit-appearance:none;appearance:none;max-width:100%}
+input[type=date]::-webkit-date-and-time-value{text-align:start;margin:0}
 label{display:block;font-size:13px;color:var(--mute);margin:12px 0 6px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 12px;font-size:14px;display:flex;align-items:center;gap:6px}
