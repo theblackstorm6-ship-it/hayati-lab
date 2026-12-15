@@ -39,6 +39,7 @@ h2{font-size:16px;margin:0 0 8px}
 .seg button.on{background:#2a2a2a;color:var(--ink)}
 .tx{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;width:100%;text-align:start}
 .dot{width:12px;height:12px;border-radius:99px;flex:none}
+.ico{font-size:20px;line-height:1;flex:none;width:26px;text-align:center;display:inline-block}
 .tx .t{flex:1;min-width:0}
 .tx .t b{display:block;font-size:15px}
 .tx .t small{color:var(--mute);font-size:12px}
@@ -85,7 +86,9 @@ nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stro
 <div id="sheet"></div>
 <script>
 // TEST build: talks only to the my-money-test Supabase project.
-const SB = supabase.createClient('https://lqcppnqjjmpxtrrukyky.supabase.co', 'sb_publishable_Moy8kWk_XjGvNv4PaK3Wjg_Yqi_mGnC', { auth: { persistSession: true, autoRefreshToken: true } });
+// Build settings: the test copy and the real app differ only here.
+const CONF = { url: 'https://lqcppnqjjmpxtrrukyky.supabase.co', key: 'sb_publishable_Moy8kWk_XjGvNv4PaK3Wjg_Yqi_mGnC', lab: true, habits: 'habits/', money: 'money/', push: true };
+const SB = supabase.createClient(CONF.url, CONF.key, { auth: { persistSession: true, autoRefreshToken: true } });
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = m => (Number(m) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -112,7 +115,7 @@ async function loadHabits() {
   const since = ymd(new Date(Date.now() - 8 * 864e5));
   const r = await SB.from('habit_docs').select('col,id,data').in('col', ['habits', 'days', 'settings']).or(`col.neq.days,id.gte.${since}`);
   if (!r.error) { HB.habits = {}; HB.days = {}; HB.settings = {}; for (const x of r.data) HB[x.col][x.id] = x.data; }
-  const p = await SB.from('habit_push').select('endpoint,money_at').limit(1);
+  const p = await SB.from('habit_push').select(CONF.push ? 'endpoint,money_at' : 'endpoint').limit(1);
   PUSH = p.data && p.data[0] ? { on: true, money_at: p.data[0].money_at } : {};
 }
 async function load() {
@@ -126,7 +129,7 @@ async function load() {
     SB.from('expense_categories').select('*').eq('archived', false).order('sort').order('created_at'),
     SB.from('expense_budgets').select('category_id,amount_minor').eq('month', from),
     SB.from('expense_feed').select('*').gte('spent_on', from).lt('spent_on', to).order('spent_on', { ascending: false }),
-    SB.from('expense_account_meta').select('account_id,savings'),
+    SB.from('expense_account_meta').select('*'),
     SB.from('schedule_balances').select('id,title,kind,direction,remaining_minor,due_date').in('kind', ['debt', 'receivable']).order('due_date')
   ]);
   const bad = [a, b, p, c, bu, f].find(r => r.error);
@@ -136,12 +139,15 @@ async function load() {
   D.cats = c.data; D.budgets = {}; bu.data.forEach(r => D.budgets[r.category_id] = Number(r.amount_minor));
   D.feed = f.data;
   D.sav = new Set((m.data || []).filter(r => r.savings).map(r => r.account_id));
+  D.icon = {}; D.def = null; (m.data || []).forEach(r => { if (r.icon) D.icon[r.account_id] = r.icon; if (r.is_default) D.def = r.account_id; });
   D.loans = (l.data || []).filter(r => Number(r.remaining_minor) > 0);
   const sn = await SB.rpc('salary_snapshot', { p_month: ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 1)) });
   SNAP = sn.error ? null : sn.data;
   render();
 }
-const catOf = id => D.cats.find(c => c.id === id) || { name: 'غير مصنّف', color: '#777777', kind: 'expense' };
+const catOf = id => D.cats.find(c => c.id === id) || { name: 'غير مصنّف', color: '#777777', kind: 'expense', icon: '❔' };
+const catBadge = c => c.icon && c.icon !== 'tag' ? `<span class="ico">${c.icon}</span>` : `<span class="dot" style="display:inline-block;background:${c.color}"></span>`;
+const accIcon = a => D.icon[a.id] || (a.kind === 'credit_card' ? '💳' : D.sav.has(a.id) ? '🐷' : a.kind === 'bank' ? '🏦' : '💵');
 const accOf = id => D.accounts.find(a => a.id === id) || { name: '؟', kind: '' };
 const accKind = (k, id) => k === 'credit_card' ? 'كريدت' : D.sav.has(id) ? 'ادخار' : k === 'bank' ? 'فيزا / بنك' : 'كاش';
 const spendable = () => D.accounts.filter(a => a.kind !== 'credit_card' && !D.sav.has(a.id));
@@ -203,7 +209,7 @@ function ring(p, size, label) {
 function habList(limit) {
   const t = habToday();
   if (t.off) return '<p class="mute small">النهارده إجازة من العادات.</p>';
-  if (!t.list.length && !t.week.length) return `<p class="mute small">مفيش عادات النهارده. <a href="habits/" style="color:#8cb4ff">ضيف عادة ›</a></p>`;
+  if (!t.list.length && !t.week.length) return `<p class="mute small">مفيش عادات النهارده. <a href="${CONF.habits}" style="color:#8cb4ff">ضيف عادة ›</a></p>`;
   const item = (h, on, sub) => `<button class="hab ${on ? 'on' : ''}" onclick="toggleHabit('${h.id}')"><span class="box">${on ? '✓' : ''}</span><span class="t"><b>${esc(h.n)}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   const rows = t.list.map(x => item(x.h, x.on, x.h.type === 'count' ? `${x.c} من ${x.h.goal || 1} ${esc(x.h.unit || '')}` : (x.h.rem ? '🔔 ' + x.h.rem : '')))
     .concat(t.week.map(w => item(w.h, w.doneToday, `الأسبوع ده ${w.n} من ${w.target}`)));
@@ -216,9 +222,11 @@ function alerts() {
   const out = [], k = todayK(), soon = ymd(new Date(Date.now() + 7 * 864e5));
   if (OWNER) {
     for (const n of [...(SNAP?.overdue || []), ...(SNAP?.notifications || [])])
-      if (n.due_date <= soon && Number(n.remaining_minor) > 0) out.push({ tone: n.due_date < k ? 'red' : 'amber', text: `${esc(n.title)}: ${money(n.remaining_minor)}`, sub: n.due_date < k ? 'متأخر من ' + n.due_date : 'مستحق ' + n.due_date, go: "location.href='money/'" });
+      if (n.due_date <= soon && Number(n.remaining_minor) > 0) out.push({ tone: n.due_date < k ? 'red' : 'amber', text: `${esc(n.title)}: ${money(n.remaining_minor)}`, sub: n.due_date < k ? 'متأخر من ' + n.due_date : 'مستحق ' + n.due_date, go: "location.href=CONF.money" });
     const t = totals();
     for (const c of D.cats.filter(c => c.kind === 'expense')) { const s = t.sp[c.id] || 0, b = budgetOf(c); if (b && s / b >= .85) out.push({ tone: s >= b ? 'red' : 'amber', text: s >= b ? `خلّصت ميزانية ${esc(c.name)}` : `قرّبت تخلص ميزانية ${esc(c.name)}`, sub: `${money(s)} من ${money(b)}`, go: "msub='bud';go('money')" }); }
+    const unc = D.feed.filter(x => !x.category_id).length;
+    if (unc) out.push({ tone: 'blue', text: `${unc} عملية من ماي مني محتاجة تصنيف`, sub: 'دوس عليها في العمليات وصنّفها', go: "msub='tx';go('money')" });
     const lim = ymd(new Date(Date.now() + 3 * 864e5));
     for (const l of D.loans) if (l.due_date <= lim) out.push({ tone: l.due_date < k ? 'red' : 'amber', text: l.kind === 'receivable' ? `${esc(l.title)} يرجعلك ${money(l.remaining_minor)}` : `ترجع ${money(l.remaining_minor)} لـ ${esc(l.title)}`, sub: l.due_date < k ? 'متأخر من ' + l.due_date : 'يوم ' + l.due_date, go: `openSettle('${l.id}')` });
   }
@@ -239,7 +247,7 @@ function render() {
   $('#nav').innerHTML = tabs.map(([k, l]) => k === 'plus'
     ? `<button class="plus" onclick="openActions()" aria-label="إضافة"><svg viewBox="0 0 24 24"><path d="${ICON.plus}"/></svg></button>`
     : `<button class="${tab === k ? 'on' : ''}" onclick="go('${k}')"><svg viewBox="0 0 24 24"><path d="${ICON[k]}"/></svg>${l}</button>`).join('');
-  $('#app').innerHTML = '<div class="lab">نسخة تجريبية: الأرقام هنا مش فلوسك الحقيقية</div>' + ({ today: rToday, habits: rHabits, money: rMoney, me: rMe })[tab]();
+  $('#app').innerHTML = (CONF.lab ? '<div class="lab">نسخة تجريبية: الأرقام هنا مش فلوسك الحقيقية</div>' : '') + ({ today: rToday, habits: rHabits, money: rMoney, me: rMe })[tab]();
 }
 function go(t) { tab = t; render(); scrollTo(0, 0); }
 const head = (t, sub) => `<div class="row" style="margin:6px 0 14px"><div><h1 style="margin:0">${t}</h1>${sub ? `<span class="mute small">${sub}</span>` : ''}</div>${tab !== 'today' ? `<button class="ghost small" onclick="go('today')">‹ اليوم</button>` : ''}</div>`;
@@ -263,9 +271,9 @@ function rToday() {
     <div><span class="mute small">${hasPlan ? 'تقدر تصرف لحد المرتب' : 'متاح تصرفه يوميًا'}</span><div class="big pos">${money(hasPlan ? SNAP.safe_minor : Math.max(0, left) / daysLeft)}</div></div></div>
     ${t.bud ? `<div class="bar"><i style="width:${Math.min(100, t.exp / t.bud * 100)}%;background:${t.exp >= t.bud ? 'var(--red)' : t.exp / t.bud > .85 ? 'var(--amber)' : 'var(--acc)'}"></i></div><span class="mute small">مصروف الشهر ${money(t.exp)} من ${money(t.bud)}</span>` : ''}
     <div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><span class="mute small">صافي فلوسك</span><b>${money(w.net)}</b></div>
-    ${hasPlan ? '' : `<p class="mute small" style="margin:8px 0 0">سجّل مرتبك في <a href="money/" style="color:#8cb4ff" onclick="event.stopPropagation()">ماي مني</a> وأقولك تقدر تصرف كام لحد المرتب.</p>`}</div>`;
+    ${hasPlan ? '' : `<p class="mute small" style="margin:8px 0 0">سجّل مرتبك في <a href="${CONF.money}" style="color:#8cb4ff" onclick="event.stopPropagation()">ماي مني</a> وأقولك تقدر تصرف كام لحد المرتب.</p>`}</div>`;
   }
-  const recent = OWNER ? D.feed.slice(0, 3).map(x => { const c = catOf(x.category_id); return `<div class="row" style="padding:7px 0"><span><span class="dot" style="display:inline-block;background:${c.color}"></span> ${esc(c.name)}${x.note ? ` <span class="mute small">${esc(x.note)}</span>` : ''}</span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${money(x.amount_minor)}</b></div>`; }).join('') : '';
+  const recent = OWNER ? D.feed.slice(0, 3).map(x => { const c = catOf(x.category_id); return `<div class="row" style="padding:7px 0"><span>${catBadge(c)} ${esc(c.name)}${x.note ? ` <span class="mute small">${esc(x.note)}</span>` : ''}</span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${money(x.amount_minor)}</b></div>`; }).join('') : '';
   return `<div style="margin:8px 0 16px"><span class="mute">${DOW[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]}</span><h1 style="margin:2px 0 0">${greet}</h1></div>
   ${al.length ? `<div style="margin-bottom:12px">${al.slice(0, 4).map(alertHtml).join('')}</div>` : ''}
   <div class="card"><div class="row" style="align-items:flex-start"><div><h2>عاداتك النهارده</h2><span class="mute small">${h.off ? 'إجازة' : h.due ? `خلّصت ${h.done} من ${h.due}` : ''}</span></div>${h.due ? ring(h.done / h.due, 64, Math.round(h.done / h.due * 100) + '%') : ''}</div>
@@ -279,7 +287,7 @@ function rHabits() {
   return `${head('العادات', h.due ? `خلّصت ${h.done} من ${h.due} النهارده` : '')}
   ${h.due ? `<div style="display:flex;justify-content:center;margin-bottom:12px">${ring(h.done / h.due, 120, h.done + '/' + h.due)}</div>` : ''}
   <div class="card">${habList()}</div>
-  <a class="btn" href="habits/" style="display:block;text-align:center;text-decoration:none">إدارة العادات والإحصائيات ›</a>
+  <a class="btn" href="${CONF.habits}" style="display:block;text-align:center;text-decoration:none">إدارة العادات والإحصائيات ›</a>
   <p class="mute small" style="text-align:center;margin-top:10px">التعديل والإضافة والإحصائيات في صفحة العادات الكاملة.</p>`;
 }
 
@@ -296,11 +304,11 @@ function rMoney() {
     <div class="g2"><div class="card"><span class="mute small">المصروف</span><div class="big neg">${money(t.exp)}</div></div><div class="card"><span class="mute small">الدخل</span><div class="big pos">${money(t.inc)}</div></div></div>
     <div class="g3">${cats.map(c => { const s = t.sp[c.id] || 0, b = budgetOf(c), p = b ? s / b : 0, col = p > 1 ? '#ef6b5b' : p > .85 ? '#e7b04a' : c.color;
       return `<div class="cat"><span>${esc(c.name)}</span><svg width="54" height="54" viewBox="0 0 64 64" aria-hidden="true" style="display:block;margin:6px auto"><circle cx="32" cy="32" r="27" fill="none" stroke="#262626" stroke-width="6"/><circle cx="32" cy="32" r="27" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(Math.min(p, 1) * 169.6).toFixed(1)} 169.6" transform="rotate(-90 32 32)"/></svg><b>${money(s)}</b></div>`; }).join('')}</div>
-    <a class="card" href="money/" style="display:block;color:inherit;text-decoration:none;margin-top:12px"><div class="row"><span><b>خطة المرتب والأقساط</b><br><span class="mute small">في ماي مني: المرتب، الالتزامات، كشوف البطاقات</span></span><span class="mute">‹</span></div></a>`;
+    <a class="card" href="${CONF.money}" style="display:block;color:inherit;text-decoration:none;margin-top:12px"><div class="row"><span><b>خطة المرتب والأقساط</b><br><span class="mute small">في ماي مني: المرتب، الالتزامات، كشوف البطاقات</span></span><span class="mute">‹</span></div></a>`;
   } else if (msub === 'tx') {
     let last = '';
     body = monthBar() + (D.feed.map(x => { const c = catOf(x.category_id), a = accOf(x.account_id), hd = x.spent_on !== last ? `<p class="mute small" style="margin:14px 4px 6px">${x.spent_on}</p>` : ''; last = x.spent_on;
-      return hd + `<button class="tx" onclick="openEdit('${x.id}')"><span class="dot" style="background:${c.color}"></span><span class="t"><b>${esc(c.name)}</b><small>${esc(x.note || '')}${x.note ? ' · ' : ''}${esc(a.name)} (${accKind(a.kind, a.id)})${x.origin === 'my_money' ? ' · من ماي مني' : ''}</small></span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${x.kind === 'income' ? '+' : '−'}${money(x.amount_minor)}</b></button>`; }).join('') || '<p class="mute">مفيش عمليات في الشهر ده.</p>');
+      return hd + `<button class="tx" onclick="openEdit('${x.id}')">${catBadge(c)}<span class="t"><b>${esc(c.name)}</b><small>${esc(x.note || '')}${x.note ? ' · ' : ''}${esc(a.name)} (${accKind(a.kind, a.id)})${x.origin === 'my_money' ? ' · من ماي مني' : ''}</small></span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${x.kind === 'income' ? '+' : '−'}${money(x.amount_minor)}</b></button>`; }).join('') || '<p class="mute">مفيش عمليات في الشهر ده.</p>');
   } else if (msub === 'bud') {
     body = monthBar() + `<div class="card"><span class="mute small">الميزانية الشهرية</span><div class="big">${money(t.bud)}</div><span class="mute small">المتبقي ${money(Math.max(0, t.bud - t.exp))}</span></div>` +
       D.cats.filter(c => c.kind === 'expense').map(c => { const s = t.sp[c.id] || 0, b = budgetOf(c), p = b ? s / b * 100 : 0;
@@ -313,27 +321,28 @@ function rMoney() {
 
 function rAccBody() {
   const w = worth();
-  const row = a => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${esc(a.name)} <span class="mute small">${accKind(a.kind, a.id)}</span></span><b>${money(D.bal[a.id] || 0)}</b></div>`;
-  const loanRow = x => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${esc(x.title)}<br><span class="mute small">${x.due_date}</span></span>
+  const row = a => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${accIcon(a)} ${esc(a.name)} <span class="mute small">${accKind(a.kind, a.id)}</span></span><b>${money(D.bal[a.id] || 0)}</b></div>`;
+  const loanRow = x => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>🤝 ${esc(x.title)}<br><span class="mute small">${x.due_date}</span></span>
     <span><b class="${x.kind === 'receivable' ? 'pos' : 'neg'}">${money(x.remaining_minor)}</b> <button class="ghost small" onclick="openSettle('${x.id}')">${x.kind === 'receivable' ? 'استلمت' : 'سدّدت'}</button></span></div>`;
   const lent = D.loans.filter(x => x.kind === 'receivable'), owe = D.loans.filter(x => x.kind === 'debt');
   return `<div class="card"><div class="row"><h2>كاش وبنوك (فيزا)</h2><b>${money(w.cash)}</b></div>${spendable().map(row).join('') || '<p class="mute small">مفيش حسابات.</p>'}</div>
   <div class="card"><div class="row"><h2>ادخار</h2><b class="pos">${money(w.sav)}</b></div>${savings().map(row).join('') || '<p class="mute small">مفيش حسابات ادخار.</p>'}</div>
   <div class="card"><h2>بطاقات الكريدت</h2>
-  ${D.accounts.filter(a => a.kind === 'credit_card').map(a => { const c = cardInfo(a); return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row"><b>${esc(a.name)}</b><b class="neg">${money(c.owed)}</b></div>
+  ${D.accounts.filter(a => a.kind === 'credit_card').map(a => { const c = cardInfo(a); return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row"><b>${accIcon(a)} ${esc(a.name)}</b><b class="neg">${money(c.owed)}</b></div>
     <div class="row mute small"><span>الحد ${money(c.limit)}</span><span>المتاح ${money(c.avail)}</span></div>${c.p ? `<div class="mute small">الكشف يوم ${c.p.statement_day} · السداد يوم ${c.p.due_day}</div>` : ''}
-    ${c.owed > 0 ? `<button class="ghost" style="margin-top:8px" onclick="openRepay('${a.id}')">سداد البطاقة</button>` : ''}</div>`; }).join('') || '<p class="mute small">مفيش بطاقات. ضيفها من <a href="money/" style="color:#8cb4ff">ماي مني</a>.</p>'}</div>
+    ${c.owed > 0 ? `<button class="ghost" style="margin-top:8px" onclick="openRepay('${a.id}')">سداد البطاقة</button>` : ''}</div>`; }).join('') || '<p class="mute small">مفيش بطاقات. ضيفها من <a href="${CONF.money}" style="color:#8cb4ff">ماي مني</a>.</p>'}</div>
   <div class="card"><div class="row"><h2>سلف ليك عند الناس</h2><b class="pos">${money(w.lent)}</b></div>${lent.map(loanRow).join('') || '<p class="mute small">مفيش.</p>'}</div>
   <div class="card"><div class="row"><h2>سلف عليك للناس</h2><b class="neg">${money(w.owe)}</b></div>${owe.map(loanRow).join('') || '<p class="mute small">مفيش.</p>'}</div>
   <div class="g2"><button class="ghost" onclick="openAccount()">+ حساب</button><button class="ghost" onclick="openLoan()">+ سلفة</button></div>`;
 }
 
 function rMe() {
-  const row = c => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span><span class="dot" style="display:inline-block;background:${c.color}"></span> ${esc(c.name)}</span>
+  const row = c => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${catBadge(c)} ${esc(c.name)}</span>
     ${c.kind === 'expense' ? `<input style="width:120px;direction:ltr" inputmode="decimal" aria-label="ميزانية ${esc(c.name)}" value="${Number(c.budget_minor) / 100}" onchange="setBudget('${c.id}',this.value)">` : '<span class="mute small">دخل</span>'}</div>`;
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
   return `${head('أنا')}
-  <div class="card"><h2>الإشعارات</h2>
+  ${CONF.push ? '' : `<div class="card"><h2>الإشعارات</h2><p class="mute small">تذكير العادات شغال من تطبيق عاداتي. تنبيهات الفلوس هنا هتتفعّل بعد ما تجرّب.</p></div>`}
+  <div class="card" ${CONF.push ? '' : 'hidden'}><h2>الإشعارات</h2>
   <p class="mute small">${OWNER ? 'تذكير العادات، وتنبيهات الفلوس: الميزانية، ومواعيد الكريدت، والسلف.' : 'تذكير العادات.'}</p>
   ${OWNER ? `<label for="mt">ميعاد تنبيهات الفلوس كل يوم</label><input id="mt" type="time" value="${esc(PUSH.money_at || '10:00')}" onchange="setMoneyAt(this.value)" dir="ltr">` : ''}
   <button class="btn" style="margin-top:12px" onclick="pushOn()">${perm === 'granted' && PUSH.on ? 'الإشعارات شغّالة ✓' : 'تفعيل الإشعارات'}</button>
@@ -341,8 +350,8 @@ function rMe() {
   ${OWNER ? `<div class="card"><h2>تصنيفات المصاريف والميزانية</h2>${D.cats.filter(c => c.kind === 'expense').map(row).join('') || '<p class="mute small">مفيش.</p>'}</div>
   <div class="card"><h2>تصنيفات الدخل</h2>${D.cats.filter(c => c.kind === 'income').map(row).join('') || '<p class="mute small">مفيش.</p>'}</div>
   <button class="ghost" style="width:100%;margin-bottom:12px" onclick="openCategory()">+ تصنيف جديد</button>
-  <a class="card" href="money/" style="display:block;color:inherit;text-decoration:none"><div class="row"><b>ماي مني الكامل</b><span class="mute">‹</span></div></a>` : ''}
-  <a class="card" href="habits/" style="display:block;color:inherit;text-decoration:none"><div class="row"><b>إعدادات العادات</b><span class="mute">‹</span></div></a>
+  <a class="card" href="${CONF.money}" style="display:block;color:inherit;text-decoration:none"><div class="row"><b>ماي مني الكامل</b><span class="mute">‹</span></div></a>` : ''}
+  <a class="card" href="${CONF.habits}" style="display:block;color:inherit;text-decoration:none"><div class="row"><b>إعدادات العادات</b><span class="mute">‹</span></div></a>
   <div class="card"><h2>الحساب</h2><p class="mute small" dir="ltr">${esc(USER.email)}</p><button class="ghost" onclick="signOut()">خروج</button></div>`;
 }
 
@@ -352,7 +361,7 @@ function openActions() {
   sheet(`<div class="row"><h2 style="margin:0">تسجّل إيه؟</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
   <div class="g3" style="margin-top:14px">
   ${tile('−', 'مصروف', "openAdd('expense')")}${tile('+', 'دخل', "openAdd('income')")}${tile('⇄', 'تحويل', 'openTransfer()')}
-  ${tile('🤝', 'سلفة', 'openLoan()')}${hasCard ? tile('💳', 'سداد كريدت', "openRepay(D.accounts.find(a=>a.kind==='credit_card'&&cardInfo(a).owed>0).id)") : tile('🏦', 'حساب جديد', 'openAccount()')}${tile('✓', 'عادة جديدة', "location.href='habits/'")}
+  ${tile('🤝', 'سلفة', 'openLoan()')}${hasCard ? tile('💳', 'سداد كريدت', "openRepay(D.accounts.find(a=>a.kind==='credit_card'&&cardInfo(a).owed>0).id)") : tile('🏦', 'حساب جديد', 'openAccount()')}${tile('✓', 'عادة جديدة', "location.href=CONF.habits")}
   </div>`);
 }
 
@@ -371,13 +380,13 @@ function closeSheet() { $('#sheet').innerHTML = ''; F = null; }
 function sheet(html) { $('#sheet').innerHTML = `<div class="sheet" onclick="if(event.target===this)closeSheet()"><div>${html}</div></div>`; }
 function openAdd(kind) {
   F = { mode: 'add', key: crypto.randomUUID(), kind: kind || 'expense', cat: null, acc: null, amt: '', date: ymd(new Date()), note: '', plan: 'buy', periods: '12', fee: '' };
-  const pref = D.accounts.find(a => a.kind === 'cash') || D.accounts[0]; if (pref) F.acc = pref.id;
+  const pref = D.accounts.find(a => a.id === D.def) || D.accounts.find(a => a.kind === 'cash') || D.accounts[0]; if (pref) F.acc = pref.id;
   drawForm();
 }
 function openEdit(id) {
   const x = D.feed.find(f => f.id === id); if (!x) return;
-  if (x.origin === 'my_money') return toast('دي اتسجلت من ماي مني، عدّلها من هناك');
-  F = { mode: 'edit', id, key: crypto.randomUUID(), kind: x.kind, cat: x.category_id, acc: x.account_id, amt: String(Number(x.amount_minor) / 100), date: x.spent_on, note: x.note || '', plan: 'buy', periods: '12', fee: '' };
+  if (x.origin === 'my_money') return openClaim(x);
+  F = { mode: 'edit', id, key: crypto.randomUUID(), kind: x.kind, cat: x.category_id, acc: x.account_id, amt: String(Number(x.amount_minor) / 100), date: x.spent_on, note: x.note || '', plan: 'buy', periods: '12', fee: '', orig: [String(Number(x.amount_minor) / 100), x.account_id, x.spent_on].join('|') };
   drawForm();
 }
 function instMonthly() { const a = parseFloat(String(F.amt).replace(/,/g, '')) || 0, f = parseFloat(F.fee) || 0, n = parseInt(F.periods) || 1; return money((a + f) / n * 100); }
@@ -387,8 +396,8 @@ function drawForm() {
   sheet(`<div class="row"><h2 style="margin:0">${F.mode === 'edit' ? 'تعديل' : F.kind === 'income' ? 'دخل جديد' : 'مصروف جديد'}</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
   ${F.mode === 'add' ? `<div class="seg" style="margin-top:12px"><button class="${F.kind === 'expense' ? 'on' : ''}" onclick="F.kind='expense';F.cat=null;drawForm()">مصروف</button><button class="${F.kind === 'income' ? 'on' : ''}" onclick="F.kind='income';F.cat=null;if(accOf(F.acc).kind==='credit_card')F.acc=null;drawForm()">دخل</button></div>` : ''}
   <input class="amt" id="fa" inputmode="decimal" placeholder="0" value="${esc(F.amt)}" oninput="F.amt=this.value" aria-label="المبلغ">
-  <label>التصنيف</label><div class="chips">${cats.map(c => `<button class="chip ${F.cat === c.id ? 'on' : ''}" onclick="F.cat='${c.id}';drawForm()"><span class="dot" style="background:${c.color}"></span>${esc(c.name)}</button>`).join('') || '<span class="mute small">ضيف تصنيفات من الإعدادات</span>'}</div>
-  <label>${F.kind === 'income' ? 'يدخل على' : 'هتدفع من'}</label><div class="chips">${accs.map(a => `<button class="chip ${F.acc === a.id ? 'on' : ''}" onclick="F.acc='${a.id}';drawForm()">${esc(a.name)} <span class="mute small">${accKind(a.kind, a.id)}</span></button>`).join('')}</div>
+  <label>التصنيف</label><div class="chips">${cats.map(c => `<button class="chip ${F.cat === c.id ? 'on' : ''}" onclick="F.cat='${c.id}';drawForm()">${catBadge(c)}${esc(c.name)}</button>`).join('') || '<span class="mute small">ضيف تصنيفات من الإعدادات</span>'}</div>
+  <label>${F.kind === 'income' ? 'يدخل على' : 'هتدفع من'}</label><div class="chips">${accs.map(a => `<button class="chip ${F.acc === a.id ? 'on' : ''}" onclick="F.acc='${a.id}';drawForm()">${accIcon(a)} ${esc(a.name)} <span class="mute small">${accKind(a.kind, a.id)}</span></button>`).join('')}</div>
   ${cardSel && F.kind === 'expense' ? `<p class="small" style="color:var(--amber)">على الكريدت بقوانين ماي مني. المتاح دلوقتي ${money(cardSel.avail)}.</p>
   <div class="seg"><button class="${F.plan !== 'installment' ? 'on' : ''}" onclick="F.plan='buy';drawForm()">شراء عادي</button><button class="${F.plan === 'installment' ? 'on' : ''}" onclick="F.plan='installment';drawForm()">تقسيط</button></div>
   ${F.plan === 'installment' ? `<div class="g2"><div><label for="fp">عدد الشهور</label><input id="fp" inputmode="numeric" dir="ltr" value="${esc(F.periods)}" oninput="F.periods=this.value;$('#fm').textContent=instMonthly()"></div>
@@ -398,6 +407,19 @@ function drawForm() {
   <div><label for="fn">ملاحظة</label><input id="fn" maxlength="200" value="${esc(F.note)}" oninput="F.note=this.value"></div></div>
   <button class="btn" style="margin-top:16px" id="fs" onclick="saveForm()">${F.mode === 'edit' ? 'حفظ التعديل' : 'حفظ'}</button>
   ${F.mode === 'edit' ? `<button class="ghost danger" style="width:100%;margin-top:10px" onclick="deleteEntry()">حذف</button>` : ''}`);
+}
+async function link(action, data) {
+  const r = await SB.rpc('expense_link', { p_key: crypto.randomUUID(), p_action: action, p_data: data });
+  if (r.error) throw r.error; return r.data;
+}
+function openClaim(x) {
+  const cats = D.cats.filter(c => c.kind === x.kind);
+  sheet(`<div class="row"><h2 style="margin:0">صنّف العملية</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
+  <p class="mute small">${esc(x.note || '')} · ${money(x.amount_minor)} · ${x.spent_on}<br>اتسجّلت في ماي مني. التصنيف مش بيغيّر أي فلوس.</p>
+  <div class="chips">${cats.map(c => `<button class="chip" onclick="saveClaim('${x.id}','${c.id}')">${catBadge(c)} ${esc(c.name)}</button>`).join('')}</div>`);
+}
+async function saveClaim(id, cat) {
+  try { await link('claim', { id, category_id: cat }); closeSheet(); toast('اتصنّفت'); await load(); } catch (e) { toast(errText(e), true); }
 }
 async function run(action, data, key) {
   const r = await SB.rpc('expense_command', { p_key: key, p_action: action, p_data: data });
@@ -412,6 +434,10 @@ async function saveForm() {
   try {
     const data = { category_id: F.cat, account_id: F.acc, amount_minor: amt, date: F.date, note: F.note.trim() };
     if (F.mode === 'edit') data.id = F.id;
+    if (F.mode === 'edit' && F.orig === [String(amt / 100), F.acc, F.date].join('|') && F.plan !== 'installment') {
+      // Only the category or note changed: no money moves, nothing is reversed in My Money.
+      await link('recat', { id: F.id, category_id: F.cat, note: F.note.trim() }); closeSheet(); toast('اتحفظ'); return load();
+    }
     if (accOf(F.acc).kind === 'credit_card' && F.kind === 'expense' && F.plan === 'installment') {
       const n = parseInt(F.periods); if (!(n >= 2 && n <= 120)) throw new Error('عدد الشهور من 2 لـ 120');
       Object.assign(data, { plan: 'installment', periods: n, fee_minor: Math.round((parseFloat(F.fee) || 0) * 100) });
