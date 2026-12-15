@@ -623,5 +623,10 @@ if('serviceWorker'in navigator&&location.protocol==='https:')0;
 }
 </script>
 <a href="../" style="position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;z-index:50;background:#2563eb;color:#fff;font-weight:700;border-radius:99px;padding:7px 14px;text-decoration:none;font-size:14px">‹ الرئيسية</a>
+<script>
+// Opened from Hayati: the phone's back button returns to Hayati instead of stepping through this app's pages.
+(() => { let h = null; try { h = sessionStorage.getItem('hayati-back'); } catch {} if (!h) return;
+  history.pushState({ hayatiBack: 1 }, ''); addEventListener('popstate', () => location.replace(h)); })();
+</script>
 </body>
 </html>

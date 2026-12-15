@@ -16,5 +16,10 @@
   </head>
   <body>
     <div id="root"></div>
+<script>
+// Opened from Hayati: the phone's back button returns to Hayati instead of stepping through this app's pages.
+(() => { let h = null; try { h = sessionStorage.getItem('hayati-back'); } catch {} if (!h) return;
+  history.pushState({ hayatiBack: 1 }, ''); addEventListener('popstate', () => location.replace(h)); })();
+</script>
 </body>
 </html>
