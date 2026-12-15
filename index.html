@@ -15,7 +15,7 @@
 html,body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;-webkit-text-size-adjust:100%}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
-main{max-width:520px;margin:0 auto;padding:16px 16px calc(110px + env(safe-area-inset-bottom))}
+main{max-width:520px;margin:0 auto;min-height:100vh;border-inline:1px solid #111;padding:16px 16px calc(110px + env(safe-area-inset-bottom))}
 h1{font-size:26px;margin:8px 0 12px}
 h2{font-size:16px;margin:0 0 8px}
 .mute{color:var(--mute)}
@@ -47,11 +47,11 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 6px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:8px 12px;font-size:14px;display:flex;align-items:center;gap:6px}
 .chip.on{border-color:var(--acc);background:var(--accd)}
-nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);background:#0a0a0a;border-top:1px solid var(--line);padding:8px 6px calc(10px + env(safe-area-inset-bottom));z-index:5}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;display:grid;grid-template-columns:repeat(5,1fr);background:#0a0a0a;border-top:1px solid var(--line);padding:8px 6px calc(10px + env(safe-area-inset-bottom));z-index:5}
 nav button{border:0;background:transparent;color:#8a8a8a;font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:44px}
 nav button.on{color:var(--acc)}
 nav svg,.fab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.fab{position:fixed;left:20px;bottom:calc(84px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:99px;border:0;background:var(--acc);color:#04261a;display:flex;align-items:center;justify-content:center;z-index:6;box-shadow:0 6px 20px rgba(79,191,147,.35)}
+.fab{position:fixed;left:max(20px,calc(50% - 240px));bottom:calc(84px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:99px;border:0;background:var(--acc);color:#04261a;display:flex;align-items:center;justify-content:center;z-index:6;box-shadow:0 6px 20px rgba(79,191,147,.35)}
 .fab svg{width:26px;height:26px;stroke-width:2.6}
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10;display:flex;align-items:flex-end;justify-content:center}
 .sheet>div{background:#0d0d0d;border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;width:100%;max-width:520px;max-height:92vh;overflow:auto;padding:18px 16px calc(20px + env(safe-area-inset-bottom))}
@@ -70,7 +70,7 @@ nav svg,.fab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-wid
 <div id="sheet"></div>
 <script>
 // TEST build: talks only to the my-money-test Supabase project.
-const SB = supabase.createClient('https://lqcppnqjjmpxtrrukyky.supabase.co', 'sb_publishable_Moy8kWk_XjGvNv4PaK3Wjg_Yqi_mGnC', { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'hayati-lab' } });
+const SB = supabase.createClient('https://lqcppnqjjmpxtrrukyky.supabase.co', 'sb_publishable_Moy8kWk_XjGvNv4PaK3Wjg_Yqi_mGnC', { auth: { persistSession: true, autoRefreshToken: true } });
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = m => (Number(m) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
@@ -86,7 +86,7 @@ const ERR = {
 };
 const errText = e => { const m = (e && (e.message || e)) + ''; for (const k in ERR) if (m.includes(k)) return ERR[k]; return 'حصل خطأ: ' + m; };
 
-let USER = null, OWNER = false, tab = 'home', sub = 'over', month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let HAB = null, USER = null, OWNER = false, tab = 'home', sub = 'over', month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let D = { accounts: [], bal: {}, cards: {}, cats: [], budgets: {}, feed: [] };
 
 function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'err' : ''; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 3000); }
@@ -106,7 +106,10 @@ async function load() {
   D.accounts = a.data; D.bal = {}; b.data.forEach(r => D.bal[r.id] = Number(r.balance_minor));
   D.cards = {}; p.data.forEach(r => D.cards[r.card_id] = r);
   D.cats = c.data; D.budgets = {}; bu.data.forEach(r => D.budgets[r.category_id] = Number(r.amount_minor));
-  D.feed = f.data; render();
+  D.feed = f.data;
+  const h = await SB.from('habit_docs').select('data').eq('col', 'days').eq('id', ymd(new Date())).maybeSingle();
+  HAB = h.data ? { due: (h.data.data.due || []).length, done: (h.data.data.done || []).length } : { due: 0, done: 0 };
+  render();
 }
 const catOf = id => D.cats.find(c => c.id === id) || { name: 'غير مصنّف', color: '#777777', kind: 'expense' };
 const accOf = id => D.accounts.find(a => a.id === id) || { name: '؟', kind: '' };
@@ -121,14 +124,14 @@ function totals() {
 function cardInfo(a) { const p = D.cards[a.id], owed = -(D.bal[a.id] || 0); return { owed, limit: p ? Number(p.limit_minor) : 0, avail: p ? Number(p.limit_minor) - owed : 0, p }; }
 
 // ---------- screens ----------
-const ICON = { home: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z', exp: 'M4 6h16v12H4zM4 10h16M8 15h3', acc: 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18', set: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4' };
+const ICON = { hab: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8 12l3 3 5-6', mm: 'M3 7h18v12H3zM3 11h18M16 15h2', home: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z', exp: 'M4 6h16v12H4zM4 10h16M8 15h3', acc: 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18', set: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4' };
 function render() {
   const out = !USER || !OWNER;
   $('#nav').hidden = $('#fab').hidden = out;
   if (!USER) return rLogin();
   if (!OWNER) { $('#app').innerHTML = `<h1>الحساب ده مش مفعّل</h1><p class="mute">اطلب من Claude يفعّل حسابك في النسخة التجريبية.</p><button class="ghost" onclick="signOut()">خروج</button>`; return; }
-  $('#nav').innerHTML = [['home', 'الرئيسية'], ['exp', 'المصاريف'], ['acc', 'الحسابات'], ['set', 'الإعدادات']].map(([k, l]) =>
-    `<button class="${tab === k ? 'on' : ''}" onclick="go('${k}')"><svg viewBox="0 0 24 24"><path d="${ICON[k]}"/></svg>${l}</button>`).join('');
+  $('#nav').innerHTML = [['home', 'الرئيسية'], ['hab', 'العادات'], ['exp', 'المصاريف'], ['acc', 'الحسابات'], ['mm', 'ماي مني']].map(([k, l]) =>
+    `<button class="${tab === k ? 'on' : ''}" onclick="${k === 'hab' ? "location.href='habits/'" : k === 'mm' ? "location.href='money/'" : "go('" + k + "')"}"><svg viewBox="0 0 24 24"><path d="${ICON[k]}"/></svg>${l}</button>`).join('');
   const lab = '<div class="lab">نسخة تجريبية: الأرقام هنا مش فلوسك الحقيقية</div>';
   $('#app').innerHTML = lab + ({ home: rHome, exp: rExp, acc: rAcc, set: rSet })[tab]();
 }
@@ -144,7 +147,9 @@ function rHome() {
   const cash = cashAcc.reduce((s, a) => s + (D.bal[a.id] || 0), 0);
   const now = new Date(), daysLeft = Math.max(1, new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() - (now.getMonth() === month.getMonth() ? now.getDate() : 0) + 1);
   const left = t.bud - t.exp, pct = t.bud ? Math.min(100, t.exp / t.bud * 100) : 0;
-  return `<h1>الرئيسية</h1>${monthBar()}
+  const hb = HAB ? `<a class="card" href="habits/" style="display:block;color:inherit;text-decoration:none"><div class="row"><span class="mute small">عادات اليوم</span><span class="mute small">فتح العادات ‹</span></div>
+  <div class="big">${HAB.done} <span class="mute small">من ${HAB.due}</span></div><div class="bar"><i style="width:${HAB.due ? HAB.done / HAB.due * 100 : 0}%;background:var(--acc)"></i></div></a>` : '';
+  return `<div class="row"><h1>الرئيسية</h1><button class="ghost" onclick="go('set')" aria-label="الإعدادات">الإعدادات</button></div>${hb}${monthBar()}
   <div class="g2"><div class="card"><span class="mute small">الدخل</span><div class="big pos">${money(t.inc)}</div></div>
   <div class="card"><span class="mute small">المصروف</span><div class="big neg">${money(t.exp)}</div></div></div>
   <div class="card"><div class="row"><span class="mute small">الميزانية</span><span class="mute small">${left >= 0 ? 'متاح يوميًا ' + money(left / daysLeft) : 'زيادة ' + money(-left)}</span></div>
