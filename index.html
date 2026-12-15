@@ -117,7 +117,7 @@ const STR = {
     overdue: 'متأخر منذ {d}', dueOn: 'مستحق في {d}', budOver: 'تم تجاوز ميزانية {c}', budNear: 'اقتربت ميزانية {c} من النفاد', of: '{a} من {b}',
     uncN: '{n} عمليات من ماي مني تحتاج إلى تصنيف', uncSub: 'اضغط عليها في العمليات لتصنيفها', loanIn: '{p} سيُعيد {a}', loanOut: 'إعادة {a} إلى {p}', onDay: 'في {d}',
     habLeft: 'تبقّى {n} من عادات اليوم', habLeftSub: 'ما زال هناك وقت',
-    tToday: 'اليوم', tHabits: 'العادات', tMoney: 'أموالي', tSettings: 'الإعدادات', add: 'إضافة',
+    tToday: 'اليوم', tHabits: 'العادات', tMoney: 'أموالي', tSettings: 'الإعدادات', add: 'إضافة', glance: 'لمحة عامة', gSalary: 'الراتب', gNext: 'الالتزام القادم', gMM: 'من ماي مني',
     lab: 'نسخة تجريبية: الأرقام هنا ليست بياناتك الحقيقية', backToday: '› اليوم', prevMonth: 'الشهر السابق', nextMonth: 'الشهر التالي', chev: '‹',
     gMorning: 'صباح الخير', gDay: 'طاب يومك', gEvening: 'مساء الخير', yourMoney: 'أموالك', moneyLink: 'أموالي ‹', spentToday: 'مصروف اليوم',
     safe: 'المتاح للصرف حتى الراتب', daily: 'المتاح للصرف يوميًا', monthSpent: 'مصروف الشهر {a} من {b}', net: 'صافي الأموال',
@@ -172,7 +172,7 @@ const STR = {
     overdue: 'Overdue since {d}', dueOn: 'Due {d}', budOver: '{c} budget exceeded', budNear: '{c} budget is almost used', of: '{a} of {b}',
     uncN: '{n} My Money transactions need a category', uncSub: 'Tap them in Transactions to categorize', loanIn: '{p} will repay {a}', loanOut: 'Repay {a} to {p}', onDay: 'On {d}',
     habLeft: '{n} habits left today', habLeftSub: 'There is still time',
-    tToday: 'Today', tHabits: 'Habits', tMoney: 'Money', tSettings: 'Settings', add: 'Add',
+    tToday: 'Today', tHabits: 'Habits', tMoney: 'Money', tSettings: 'Settings', add: 'Add', glance: 'At a glance', gSalary: 'Salary', gNext: 'Next payment', gMM: 'From My Money',
     lab: 'Test version: these numbers are not your real data', backToday: '‹ Today', prevMonth: 'Previous month', nextMonth: 'Next month', chev: '›',
     gMorning: 'Good morning', gDay: 'Good afternoon', gEvening: 'Good evening', yourMoney: 'Your money', moneyLink: 'Money ›', spentToday: 'Spent today',
     safe: 'Safe to spend until payday', daily: 'Available per day', monthSpent: 'Spent this month: {a} of {b}', net: 'Net worth',
@@ -392,12 +392,21 @@ function rToday() {
     <div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><span class="mute small">${t('net')}</span><b>${money(w.net)}</b></div>
     ${hasPlan ? '' : `<p class="mute small" style="margin:8px 0 0">${t('salaryHint', { link: mmLink() })}</p>`}</div>`;
   }
-  const recent = OWNER ? D.feed.slice(0, 3).map(x => { const c = catOf(x.category_id); return `<div class="row" style="padding:7px 0"><span>${catBadge(c)} ${esc(c.name)}${x.note ? ` <span class="mute small">${esc(x.note)}</span>` : ''}</span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${money(x.amount_minor)}</b></div>`; }).join('') : '';
+  let glance = '';
+  if (OWNER) {
+    const w = worth(), next = [...(SNAP?.overdue || []), ...(SNAP?.notifications || [])].filter(n => Number(n.remaining_minor) > 0).sort((a, b) => a.due_date < b.due_date ? -1 : 1)[0];
+    const row = (l, v, cls, sub) => `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><span class="mute small">${l}${sub ? `<br><span style="color:var(--ink)">${sub}</span>` : ''}</span><b class="${cls || ''}">${v}</b></div>`;
+    glance = `<div class="card"><div class="row"><h2>${t('glance')}</h2><a class="mute small" href="${CONF.money}" style="color:#8cb4ff;text-decoration:none">${t('gMM')} ${t('chev')}</a></div>
+    ${SNAP && Number(SNAP.effective_income_minor) > 0 ? row(t('gSalary'), money(SNAP.effective_income_minor)) : ''}
+    ${next ? row(t('gNext'), money(next.remaining_minor), next.due_date < todayK() ? 'neg' : '', `${esc(next.title)} · ${next.due_date}`) : ''}
+    ${w.cards ? row(t('onCards'), money(w.cards), 'neg') : ''}${w.owe ? row(t('owe'), money(w.owe), 'neg') : ''}${w.lent ? row(t('lent'), money(w.lent), 'pos') : ''}${w.sav ? row(t('savings'), money(w.sav), 'pos') : ''}
+    <button class="ghost small" style="width:100%;margin-top:8px" onclick="msub='acc';go('money')">${t('sAcc')} ${t('chev')}</button></div>`;
+  }
   return `<div style="margin:8px 0 16px"><span class="mute">${t('dow')[now.getDay()]} ${now.getDate()} ${t('months')[now.getMonth()]}</span><h1 style="margin:2px 0 0">${greet}</h1></div>
   <div class="card"><div class="row" style="align-items:flex-start"><div><h2>${t('habitsToday')}</h2><span class="mute small">${h.off ? t('dayOff') : h.due ? t('doneOf', { d: h.done, n: h.due }) : ''}</span></div>${h.due ? ring(h.done / h.due, 64, Math.round(h.done / h.due * 100) + '%') : ''}</div>
   <div style="margin-top:10px">${habList(4)}</div></div>
   ${money_}
-  ${recent ? `<div class="card"><div class="row"><h2>${t('recent')}</h2><button class="ghost small" onclick="msub='tx';go('money')">${t('all')}</button></div>${recent}</div>` : ''}
+  ${glance}
   ${al.length ? `<div style="margin-bottom:12px">${al.slice(0, 4).map(alertHtml).join('')}</div>` : ''}`;
 }
 
