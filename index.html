@@ -337,7 +337,7 @@ function rAccBody() {
 }
 
 function rMe() {
-  const row = c => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${catBadge(c)} ${esc(c.name)}</span>
+  const row = c => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span style="cursor:pointer" onclick="openCategory('${c.id}')">${catBadge(c)} ${esc(c.name)} <span class="mute small">✎</span></span>
     ${c.kind === 'expense' ? `<input style="width:120px;direction:ltr" inputmode="decimal" aria-label="ميزانية ${esc(c.name)}" value="${Number(c.budget_minor) / 100}" onchange="setBudget('${c.id}',this.value)">` : '<span class="mute small">دخل</span>'}</div>`;
   const perm = 'Notification' in window ? Notification.permission : 'unsupported';
   return `${head('أنا')}
@@ -396,7 +396,7 @@ function drawForm() {
   sheet(`<div class="row"><h2 style="margin:0">${F.mode === 'edit' ? 'تعديل' : F.kind === 'income' ? 'دخل جديد' : 'مصروف جديد'}</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
   ${F.mode === 'add' ? `<div class="seg" style="margin-top:12px"><button class="${F.kind === 'expense' ? 'on' : ''}" onclick="F.kind='expense';F.cat=null;drawForm()">مصروف</button><button class="${F.kind === 'income' ? 'on' : ''}" onclick="F.kind='income';F.cat=null;if(accOf(F.acc).kind==='credit_card')F.acc=null;drawForm()">دخل</button></div>` : ''}
   <input class="amt" id="fa" inputmode="decimal" placeholder="0" value="${esc(F.amt)}" oninput="F.amt=this.value" aria-label="المبلغ">
-  <label>التصنيف</label><div class="chips">${cats.map(c => `<button class="chip ${F.cat === c.id ? 'on' : ''}" onclick="F.cat='${c.id}';drawForm()">${catBadge(c)}${esc(c.name)}</button>`).join('') || '<span class="mute small">ضيف تصنيفات من الإعدادات</span>'}</div>
+  <label>التصنيف</label><div class="chips">${cats.map(c => `<button class="chip ${F.cat === c.id ? 'on' : ''}" onclick="F.cat='${c.id}';drawForm()">${catBadge(c)}${esc(c.name)}</button>`).join('')}<button class="chip" onclick="openCategory(null, F.kind, true)">＋ جديد</button></div>
   <label>${F.kind === 'income' ? 'يدخل على' : 'هتدفع من'}</label><div class="chips">${accs.map(a => `<button class="chip ${F.acc === a.id ? 'on' : ''}" onclick="F.acc='${a.id}';drawForm()">${accIcon(a)} ${esc(a.name)} <span class="mute small">${accKind(a.kind, a.id)}</span></button>`).join('')}</div>
   ${cardSel && F.kind === 'expense' ? `<p class="small" style="color:var(--amber)">على الكريدت بقوانين ماي مني. المتاح دلوقتي ${money(cardSel.avail)}.</p>
   <div class="seg"><button class="${F.plan !== 'installment' ? 'on' : ''}" onclick="F.plan='buy';drawForm()">شراء عادي</button><button class="${F.plan === 'installment' ? 'on' : ''}" onclick="F.plan='installment';drawForm()">تقسيط</button></div>
@@ -576,20 +576,43 @@ async function saveRepay(btn) {
   catch (e) { btn.disabled = false; toast(errText(e), true); }
 }
 const COLORS = ['#e7a15a', '#8fb3a0', '#e7c25a', '#b99be6', '#ef7b6b', '#e070b0', '#6aa7f0', '#c58a8a', '#4fbf93'];
-function openCategory() {
-  sheet(`<div class="row"><h2 style="margin:0">تصنيف جديد</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
-  <label for="cn">الاسم</label><input id="cn" maxlength="40">
-  <label for="ck">النوع</label><select id="ck"><option value="expense">مصروف</option><option value="income">دخل</option></select>
-  <label for="cb">الميزانية الشهرية (للمصروف)</label><input id="cb" inputmode="decimal" dir="ltr" placeholder="0">
-  <label>اللون</label><div class="chips">${COLORS.map((c, i) => `<label class="chip" style="margin:0"><input type="radio" name="cc" value="${c}" ${i ? '' : 'checked'} style="width:auto"><span class="dot" style="background:${c}"></span></label>`).join('')}</div>
-  <button class="btn" style="margin-top:16px" onclick="saveCategory(this)">إضافة</button>`);
+const ICONS = ['🍔','☕','🛒','🍕','⛽','🚗','🔧','🚕','📶','📱','💡','🧾','🏠','🛋️','👕','👟','🛍️','💊','🏥','🏋️','🎉','🎮','🎬','✈️','🎁','👨‍👩‍👧','👶','🎓','📚','🐾','💇','🔁','📆','🤲','🕌','💼','💸','📈','🏦','💰','🐷','⚖️','❤️','⭐'];
+// One sheet for a new category and for changing an existing one (name, icon, color, budget).
+function openCategory(id, kind, back) {
+  const c = id ? D.cats.find(x => x.id === id) : null;
+  CF = { id, back, icon: c ? (c.icon !== 'tag' ? c.icon : '') : '', color: c ? c.color : COLORS[0], kind: c ? c.kind : (kind || 'expense') };
+  const draw = () => sheet(`<div class="row"><h2 style="margin:0">${c ? 'تعديل التصنيف' : 'تصنيف جديد'}</h2><button class="ghost" onclick="${back ? 'drawForm()' : 'closeSheet()'}">إلغاء</button></div>
+  <div style="text-align:center;font-size:44px;margin:8px 0">${CF.icon || '❔'}</div>
+  <label for="cn">الاسم</label><input id="cn" maxlength="40" value="${esc(c ? c.name : CF.name || '')}" oninput="CF.name=this.value">
+  ${c ? '' : `<div class="seg" style="margin-top:12px"><button class="${CF.kind === 'expense' ? 'on' : ''}" onclick="CF.kind='expense';openCategory.d()">مصروف</button><button class="${CF.kind === 'income' ? 'on' : ''}" onclick="CF.kind='income';openCategory.d()">دخل</button></div>`}
+  <label>الأيقونة</label><div class="chips">${ICONS.map(e => `<button type="button" class="chip${CF.icon === e ? ' on' : ''}" style="font-size:20px;padding:6px 9px" onclick="CF.icon='${e}';openCategory.d()">${e}</button>`).join('')}</div>
+  <label for="ci">أو اكتب أي إيموجي من الكيبورد</label><input id="ci" maxlength="8" value="${esc(CF.icon)}" onchange="CF.icon=this.value.trim();openCategory.d()" style="font-size:20px;text-align:center">
+  ${CF.kind === 'expense' ? `<label for="cb">الميزانية الشهرية</label><input id="cb" inputmode="decimal" dir="ltr" placeholder="0" value="${c ? Number(c.budget_minor) / 100 : (CF.budget || '')}" oninput="CF.budget=this.value">` : ''}
+  <label>اللون</label><div class="chips">${COLORS.map(x => `<button type="button" class="chip${CF.color === x ? ' on' : ''}" onclick="CF.color='${x}';openCategory.d()"><span class="dot" style="background:${x}"></span></button>`).join('')}</div>
+  <button class="btn" style="margin-top:16px" onclick="saveCategory(this)">${c ? 'حفظ' : 'إضافة'}</button>
+  ${c ? `<button class="ghost" style="width:100%;margin-top:8px;color:#ff8a8a" onclick="archiveCategory(this)">إخفاء التصنيف</button>` : ''}`);
+  openCategory.d = () => { const n = $('#cn'); if (n) CF.name = n.value; const b = $('#cb'); if (b) CF.budget = b.value; draw(); };
+  draw();
 }
+let CF = {};
 async function saveCategory(btn) {
   const name = $('#cn').value.trim(); if (!name) return toast('اكتب الاسم', true);
+  const row = { name, icon: CF.icon || 'tag', color: CF.color };
+  if (CF.kind === 'expense') row.budget_minor = Math.round((parseFloat(($('#cb') || {}).value) || 0) * 100);
   btn.disabled = true;
-  const r = await SB.from('expense_categories').insert({ name, kind: $('#ck').value, budget_minor: Math.round((parseFloat($('#cb').value) || 0) * 100), color: document.querySelector('input[name=cc]:checked').value, sort: D.cats.length });
+  const r = CF.id ? await SB.from('expense_categories').update(row).eq('id', CF.id).select('id').single()
+    : await SB.from('expense_categories').insert({ ...row, kind: CF.kind, sort: D.cats.length }).select('id').single();
   if (r.error) { btn.disabled = false; return toast(r.error.code === '23505' ? 'التصنيف ده موجود' : errText(r.error), true); }
-  closeSheet(); toast('اتضاف ' + name); await load();
+  toast(CF.id ? 'اتحفظ' : 'اتضاف ' + name); const back = CF.back, nid = r.data.id;
+  await load();
+  if (back && F) { F.cat = nid; drawForm(); } else closeSheet();
+}
+async function archiveCategory(btn) {
+  if (!confirm('إخفاء التصنيف؟ العمليات القديمة هتفضل زي ما هي.')) return;
+  btn.disabled = true;
+  const r = await SB.from('expense_categories').update({ archived: true }).eq('id', CF.id);
+  if (r.error) { btn.disabled = false; return toast(errText(r.error), true); }
+  closeSheet(); toast('اتخفى'); load();
 }
 async function setBudget(id, v) {
   const r = await SB.from('expense_categories').update({ budget_minor: Math.round((parseFloat(v) || 0) * 100) }).eq('id', id);
