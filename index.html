@@ -123,7 +123,7 @@ const STR = {
     lab: 'نسخة تجريبية: الأرقام هنا ليست بياناتك الحقيقية', backToday: '› اليوم', prevMonth: 'الشهر السابق', nextMonth: 'الشهر التالي', chev: '‹',
     gMorning: 'صباح الخير', gDay: 'طاب يومك', gEvening: 'مساء الخير', yourMoney: 'أموالك', moneyLink: 'أموالي ‹', spentToday: 'مصروف اليوم',
     safe: 'المتاح للصرف حتى الراتب', daily: 'المتاح للصرف يوميًا', monthSpent: 'مصروف الشهر {a} من {b}', net: 'صافي الأموال',
-    salaryHint: 'سجّل راتبك في {link} ليظهر لك المبلغ المتاح للصرف حتى الراتب.', habitsToday: 'عادات اليوم', dayOff: 'إجازة', doneOf: 'أنجزت {d} من {n}',
+    salaryHint: 'سجّل راتبك في {link} ليظهر لك المبلغ المتاح للصرف حتى الراتب.', habitsToday: 'عادات اليوم', prayers: 'الصلوات', noPrayers: 'لا توجد صلوات مضافة.', dayOff: 'إجازة', doneOf: 'أنجزت {d} من {n}',
     recent: 'آخر العمليات', all: 'الكل ›', doneToday: 'أنجزت {d} من {n} اليوم', manageHabits: 'إدارة العادات والإحصائيات ›',
     habitsNote: 'التعديل والإضافة والإحصائيات متاحة في صفحة العادات الكاملة.',
     sOver: 'نظرة عامة', sTx: 'العمليات', sBud: 'الميزانية', sAcc: 'الحسابات', cashBanks: 'النقد والبنوك', savings: 'الادخار', onCards: 'على بطاقات الائتمان',
@@ -178,7 +178,7 @@ const STR = {
     lab: 'Test version: these numbers are not your real data', backToday: '‹ Today', prevMonth: 'Previous month', nextMonth: 'Next month', chev: '›',
     gMorning: 'Good morning', gDay: 'Good afternoon', gEvening: 'Good evening', yourMoney: 'Your money', moneyLink: 'Money ›', spentToday: 'Spent today',
     safe: 'Safe to spend until payday', daily: 'Available per day', monthSpent: 'Spent this month: {a} of {b}', net: 'Net worth',
-    salaryHint: 'Add your salary in {link} to see how much you can spend until payday.', habitsToday: "Today's habits", dayOff: 'Day off', doneOf: '{d} of {n} done',
+    salaryHint: 'Add your salary in {link} to see how much you can spend until payday.', habitsToday: "Today's habits", prayers: 'Prayers', noPrayers: 'No prayers added.', dayOff: 'Day off', doneOf: '{d} of {n} done',
     recent: 'Recent transactions', all: 'All ›', doneToday: '{d} of {n} done today', manageHabits: 'Manage habits and stats ›',
     habitsNote: 'Editing, adding and stats are in the full habits page.',
     sOver: 'Overview', sTx: 'Transactions', sBud: 'Budget', sAcc: 'Accounts', cashBanks: 'Cash and banks', savings: 'Savings', onCards: 'On credit cards',
@@ -335,10 +335,11 @@ function ring(p, size, label) {
   <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--acc)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(c * Math.min(p, 1)).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
   <text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" fill="var(--ink)" font-size="${size / 4.5}" font-weight="700">${label}</text></svg>`;
 }
-function habList(limit) {
-  const h = habToday();
+function habList(limit, pick) {
+  const h0 = habToday(), keep = x => !pick || pick(x.h);
+  const h = { ...h0, list: h0.list.filter(keep), week: h0.week.filter(keep) };
   if (h.off) return `<p class="mute small">${t('habOff')}</p>`;
-  if (!h.list.length && !h.week.length) return `<p class="mute small">${t('habNone')} <a href="${CONF.habits}" style="color:#8cb4ff">${t('habAdd')}</a></p>`;
+  if (!h.list.length && !h.week.length) return pick && pick({ g: 'p' }) ? `<p class="mute small">${t('noPrayers')}</p>` : `<p class="mute small">${t('habNone')} <a href="${CONF.habits}" style="color:#8cb4ff">${t('habAdd')}</a></p>`;
   const item = (x, on, sub) => `<button class="hab ${on ? 'on' : ''}" onclick="toggleHabit('${x.id}')"><span class="box">${on ? '✓' : ''}</span><span class="t"><b>${esc(x.n)}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
   const rows = h.list.map(x => item(x.h, x.on, x.h.type === 'count' ? t('habCount', { c: x.c, g: x.h.goal || 1, u: esc(x.h.unit || '') }) : (x.h.rem ? '🔔 ' + x.h.rem : '')))
     .concat(h.week.map(w => item(w.h, w.doneToday, t('habWeek', { n: w.n, t: w.target }))));
@@ -415,8 +416,10 @@ function rToday() {
     <button class="ghost small" style="width:100%;margin-top:8px" onclick="msub='acc';go('money')">${t('sAcc')} ${t('chev')}</button></div>`;
   }
   return `<div style="margin:8px 0 16px"><span class="mute">${t('dow')[now.getDay()]} ${now.getDate()} ${t('months')[now.getMonth()]}</span><h1 style="margin:2px 0 0">${greet}</h1></div>
-  <div class="card"><div class="row" style="align-items:flex-start"><div><h2>${t('habitsToday')}</h2><span class="mute small">${h.off ? t('dayOff') : h.due ? t('doneOf', { d: h.done, n: h.due }) : ''}</span></div>${h.due ? ring(h.done / h.due, 64, Math.round(h.done / h.due * 100) + '%') : ''}</div>
-  <div style="margin-top:10px">${habList(4)}</div></div>
+  <div class="g2" style="margin-bottom:12px;align-items:start">${[[t('habitsToday'), x => x.g !== 'p'], [t('prayers'), x => x.g === 'p']].map(([title, f]) => {
+    const l = h.list.filter(x => f(x.h)), d = l.filter(x => x.on).length;
+    return `<div class="card" style="margin:0;padding:12px"><div class="row" style="align-items:center"><h2 style="margin:0">${title}</h2>${l.length ? ring(d / l.length, 40, d + '/' + l.length) : ''}</div>
+    <div style="margin-top:8px">${habList(5, f)}</div></div>`; }).join('')}</div>
   ${money_}
   ${glance}
   ${al.length ? `<div style="margin-bottom:12px">${al.slice(0, 4).map(alertHtml).join('')}</div>` : ''}`;
