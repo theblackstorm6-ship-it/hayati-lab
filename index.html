@@ -396,9 +396,9 @@ function rToday() {
   return `<div style="margin:8px 0 16px"><span class="mute">${t('dow')[now.getDay()]} ${now.getDate()} ${t('months')[now.getMonth()]}</span><h1 style="margin:2px 0 0">${greet}</h1></div>
   <div class="card"><div class="row" style="align-items:flex-start"><div><h2>${t('habitsToday')}</h2><span class="mute small">${h.off ? t('dayOff') : h.due ? t('doneOf', { d: h.done, n: h.due }) : ''}</span></div>${h.due ? ring(h.done / h.due, 64, Math.round(h.done / h.due * 100) + '%') : ''}</div>
   <div style="margin-top:10px">${habList(4)}</div></div>
-  ${al.length ? `<div style="margin-bottom:12px">${al.slice(0, 4).map(alertHtml).join('')}</div>` : ''}
   ${money_}
-  ${recent ? `<div class="card"><div class="row"><h2>${t('recent')}</h2><button class="ghost small" onclick="msub='tx';go('money')">${t('all')}</button></div>${recent}</div>` : ''}`;
+  ${recent ? `<div class="card"><div class="row"><h2>${t('recent')}</h2><button class="ghost small" onclick="msub='tx';go('money')">${t('all')}</button></div>${recent}</div>` : ''}
+  ${al.length ? `<div style="margin-bottom:12px">${al.slice(0, 4).map(alertHtml).join('')}</div>` : ''}`;
 }
 
 function rHabits() {
