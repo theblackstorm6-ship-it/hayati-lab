@@ -156,7 +156,7 @@ const STR = {
     confirmUndo: 'هل تريد إلغاء دفعة {a}؟ سيُعاد المبلغ إلى {acc}.', payUndone: 'تم إلغاء الدفعة', editPay: 'تعديل الدفعة', back: 'رجوع', updated: 'تم التعديل',
     settleIn: 'استلام من {p}', settleOut: 'سداد إلى {p}', recorded: 'تم التسجيل', repayTitle: 'سداد {c}', dueAmt: 'المستحق {a}', fromAcc: 'من حساب', repayBtn: 'سداد', repaid: 'تم سداد {a}',
     editCat: 'تعديل التصنيف', newCat: 'تصنيف جديد', icon: 'الأيقونة', typeEmoji: 'أو اكتب أي رمز تعبيري من لوحة المفاتيح', color: 'اللون', hideCat: 'إخفاء التصنيف',
-    catExists: 'هذا التصنيف موجود بالفعل', confirmHide: 'هل تريد إخفاء التصنيف؟ ستبقى العمليات السابقة كما هي.', hiddenDone: 'تم الإخفاء', budgetSaved: 'تم حفظ الميزانية', dueOnDate: 'المستحق يوم {d}', payDue: 'مستحق هذا الشهر {a}', payAll: 'الإجمالي {a}', inst_n: 'قسط {n}', noteSaved: 'تم حفظ الملاحظة', notePh: 'اكتب ملاحظة (اختياري)',
+    catExists: 'هذا التصنيف موجود بالفعل', confirmHide: 'هل تريد إخفاء التصنيف؟ ستبقى العمليات السابقة كما هي.', hiddenDone: 'تم الإخفاء', budgetSaved: 'تم حفظ الميزانية', dueOnDate: 'المستحق يوم {d}', payDue: 'مستحق هذا الشهر {a}', payAll: 'الإجمالي {a}', inst_n: 'قسط {n}', pickItems: 'اختر البنود التي تريد سدادها', allItems: 'كل البنود', thisMonth: 'بنود هذا الشهر', lessThanItems: 'المبلغ أقل من مجموع البنود المختارة', laterItems: 'بنود الأشهر التالية', noteSaved: 'تم حفظ الملاحظة', notePh: 'اكتب ملاحظة (اختياري)',
     pushIOS: 'على الآيفون: أضف التطبيق إلى الشاشة الرئيسية أولًا', pushBlocked: 'الإشعارات مغلقة من إعدادات الهاتف', pushOnToast: 'تم تفعيل الإشعارات', moneyAtToast: 'ستصلك تنبيهات الأموال الساعة {t}'
   },
   en: {
@@ -211,7 +211,7 @@ const STR = {
     confirmUndo: 'Cancel the {a} payment? The money will return to {acc}.', payUndone: 'Payment cancelled', editPay: 'Edit payment', back: 'Back', updated: 'Updated',
     settleIn: 'Received from {p}', settleOut: 'Payment to {p}', recorded: 'Recorded', repayTitle: 'Pay {c}', dueAmt: 'Due {a}', fromAcc: 'From account', repayBtn: 'Pay', repaid: '{a} paid',
     editCat: 'Edit category', newCat: 'New category', icon: 'Icon', typeEmoji: 'Or type any emoji from the keyboard', color: 'Color', hideCat: 'Hide category',
-    catExists: 'This category already exists', confirmHide: 'Hide this category? Past transactions stay as they are.', hiddenDone: 'Hidden', budgetSaved: 'Budget saved', dueOnDate: 'Due on {d}', payDue: 'Due this month {a}', payAll: 'Full balance {a}', inst_n: 'Installment {n}', noteSaved: 'Note saved', notePh: 'Add a note (optional)',
+    catExists: 'This category already exists', confirmHide: 'Hide this category? Past transactions stay as they are.', hiddenDone: 'Hidden', budgetSaved: 'Budget saved', dueOnDate: 'Due on {d}', payDue: 'Due this month {a}', payAll: 'Full balance {a}', inst_n: 'Installment {n}', pickItems: 'Choose the items to pay', allItems: 'All items', thisMonth: "This month's items", lessThanItems: 'The amount is less than the selected items', laterItems: 'Later months', noteSaved: 'Note saved', notePh: 'Add a note (optional)',
     pushIOS: 'On iPhone: add the app to the Home Screen first', pushBlocked: 'Notifications are blocked in phone settings', pushOnToast: 'Notifications turned on', moneyAtToast: 'Money alerts will arrive at {t}'
   }
 };
@@ -223,7 +223,7 @@ applyLang(); $('#app').innerHTML = `<p class="mute">${t('loading')}</p>`;
 const ERR = [['EX_CATEGORY', 'EX_CATEGORY'], ['EX_ACCOUNT', 'EX_ACCOUNT'], ['EX_AMOUNT', 'EX_AMOUNT'], ['EX_FUTURE', 'EX_FUTURE'], ['EX_CARD_INCOME', 'EX_CARD_INCOME'],
   ['EX_UNAVAILABLE', 'EX_UNAVAILABLE'], ['CW_STALE', 'CW_STALE'], ['CW_FUTURE', 'EX_FUTURE'], ['CW_AMOUNT', 'CW_AMOUNT'], ['CW_UNAVAILABLE', 'CW_UNAVAILABLE'],
   ['Journal unavailable', 'JOURNAL'], ['Access denied', 'ACCESS'], ['Invalid settlement', 'SETTLE'], ['Invalid obligation', 'OBLIGATION'],
-  ['Cash/bank account required', 'CASHBANK'], ['CW_ACCOUNT', 'CASHBANK'], ['CW_PERIODS', 'CW_PERIODS'], ['CW_DUE', 'CW_DUE'], ['Invalid repayment', 'REPAY']];
+  ['Cash/bank account required', 'CASHBANK'], ['CW_ACCOUNT', 'CASHBANK'], ['CW_PERIODS', 'CW_PERIODS'], ['CW_DUE', 'CW_DUE'], ['Invalid repayment', 'REPAY'], ['CW_ALLOCATION', 'REPAY'], ['Payment exceeds', 'REPAY']];
 const errText = e => { const m = (e && (e.message || e)) + ''; for (const [k, v] of ERR) if (m.includes(k)) return t(v); return t('errGeneric', { m }); };
 
 let USER = null, OWNER = false, PUSH = {}, tab = 'today', sub = 'over', month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -250,7 +250,7 @@ async function load() {
     SB.from('expense_budgets').select('category_id,amount_minor').eq('month', from),
     SB.from('expense_feed').select('*').gte('spent_on', from).lt('spent_on', to).order('spent_on', { ascending: false }),
     SB.from('expense_account_meta').select('*'),
-    SB.from('credit_due_state').select('card_id,due_date,title,kind,sequence,remaining_minor,cancelled').eq('cancelled', false).order('due_date').order('sequence'),
+    SB.from('credit_due_state').select('id,card_id,due_date,title,kind,sequence,remaining_minor,cancelled').eq('cancelled', false).order('due_date').order('sequence'),
     SB.from('financial_notes').select('entity,target_id,notes').eq('effective_from', '0001-01-01'),
     SB.from('schedule_balances').select('id,title,kind,direction,amount_minor,remaining_minor,due_date,obligation_id').in('kind', ['debt', 'receivable']).order('due_date')
   ]);
@@ -722,22 +722,31 @@ async function saveSettle(btn) {
   catch (e) { btn.disabled = false; toast(errText(e), true); }
 }
 function openRepay(card) {
-  const c = cardInfo(accOf(card)), due = cardDue(card); F = { key: crypto.randomUUID(), card };
-  const pick = v => `$('#ra').value=${v / 100}`;
+  const c = cardInfo(accOf(card)), due = cardDue(card), items = D.dues.filter(r => r.card_id === card);
+  F = { key: crypto.randomUUID(), card };
+  const box = r => `<label class="row small" style="padding:8px 0;border-top:1px solid var(--line);margin:0;cursor:pointer"><span><input type="checkbox" class="ri" value="${r.id}" data-a="${r.remaining_minor}" ${due && r.due_date === due.date ? 'checked' : ''} onchange="repaySum()" style="width:auto;margin-inline-end:8px">${esc(r.title)}${r.kind === 'installment' ? ` <span class="mute">· ${t('inst_n', { n: r.sequence })}</span>` : ''}</span><b>${money(r.remaining_minor)}</b></label>`;
+  const later = due ? items.filter(r => r.due_date !== due.date) : [];
   sheet(`${sheetHead(t('repayTitle', { c: esc(accOf(card).name) }))}
-  ${due ? `<h2 style="font-size:15px;margin-top:12px">${t('dueOnDate', { d: due.date })}</h2>
-  ${due.items.map(r => `<div class="row small" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(r.title)}${r.kind === 'installment' ? ` <span class="mute">· ${t('inst_n', { n: r.sequence })}</span>` : ''}</span><b>${money(r.remaining_minor)}</b></div>`).join('')}
-  <div class="chips" style="margin-top:10px"><button type="button" class="chip on" onclick="${pick(due.total)};this.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===this))">${t('payDue', { a: money(due.total) })}</button><button type="button" class="chip" onclick="${pick(c.owed)};this.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===this))">${t('payAll', { a: money(c.owed) })}</button></div>`
+  ${due ? `<p class="mute small">${t('pickItems')}</p>
+  <div class="chips"><button type="button" class="chip" onclick="repayPick(x=>x.dataset.d==='${due.date}')">${t('thisMonth')}</button><button type="button" class="chip" onclick="repayPick(()=>true)">${t('allItems')}</button></div>
+  <h2 style="font-size:15px;margin-top:12px">${t('dueOnDate', { d: due.date })}</h2>${items.filter(r => r.due_date === due.date).map(box).join('')}
+  ${later.length ? `<details style="margin-top:10px"><summary class="mute small">${t('laterItems')} (${later.length})</summary>${later.map(r => box(r).replace('<span>', `<span><span class="mute">${r.due_date}</span> `)).join('')}</details>` : ''}`
   : `<p class="mute small">${t('dueAmt', { a: money(c.owed) })}</p>`}
   <label for="ra">${t('amount')}</label><input id="ra" inputmode="decimal" dir="ltr" value="${(due ? due.total : c.owed) / 100}">
   <label>${t('fromAcc')}</label>${accPick('rc')}
   ${noteIn('rn')}
   <button class="btn" style="margin-top:16px" onclick="saveRepay(this)">${t('repayBtn')}</button>`);
+  document.querySelectorAll('#sheet .ri').forEach(x => x.dataset.d = items.find(r => r.id === x.value).due_date);
 }
+const repayChecked = () => [...document.querySelectorAll('#sheet .ri:checked')];
+function repaySum() { const s = repayChecked().reduce((n, x) => n + Number(x.dataset.a), 0); if (s) $('#ra').value = s / 100; }
+function repayPick(f) { document.querySelectorAll('#sheet .ri').forEach(x => x.checked = f(x)); repaySum(); }
 async function saveRepay(btn) {
   const amt = Math.round((parseFloat($('#ra').value) || 0) * 100); if (amt <= 0) return toast(t('enterAmt'), true); if (!needAcc('rc')) return;
+  const allocations = repayChecked().map(x => ({ due_id: x.value, amount_minor: Number(x.dataset.a) }));
+  if (sum(allocations, x => x.amount_minor) > amt) return toast(t('lessThanItems'), true);
   btn.disabled = true;
-  try { await run('card_repay', { card_id: F.card, account_id: $('#rc').value, amount_minor: amt, notes: noteVal('rn') }, F.key); closeSheet(); toast(t('repaid', { a: money(amt) })); await load(); }
+  try { await run('card_repay_items', { card_id: F.card, account_id: $('#rc').value, amount_minor: amt, notes: noteVal('rn'), allocations }, F.key); closeSheet(); toast(t('repaid', { a: money(amt) })); await load(); }
   catch (e) { btn.disabled = false; toast(errText(e), true); }
 }
 const COLORS = ['#e7a15a', '#8fb3a0', '#e7c25a', '#b99be6', '#ef7b6b', '#e070b0', '#6aa7f0', '#c58a8a', '#4fbf93'];
