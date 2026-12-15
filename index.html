@@ -6,6 +6,10 @@
 <meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex">
 <title>حياتي — نسخة تجريبية</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="habits/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
@@ -51,9 +55,20 @@ label{display:block;font-size:13px;color:var(--mute);margin:12px 0 6px}
 nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;display:grid;grid-template-columns:repeat(5,1fr);background:#0a0a0a;border-top:1px solid var(--line);padding:8px 6px calc(10px + env(safe-area-inset-bottom));z-index:5}
 nav button{border:0;background:transparent;color:#8a8a8a;font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:44px}
 nav button.on{color:#8cb4ff}
-nav svg,.fab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.fab{position:fixed;left:max(20px,calc(50% - 240px));bottom:calc(84px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:99px;border:0;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center;z-index:6;box-shadow:0 6px 20px rgba(37,99,235,.4)}
-.fab svg{width:26px;height:26px;stroke-width:2.6}
+nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.plus{align-self:center;justify-self:center;width:54px!important;height:54px;min-height:54px!important;border-radius:99px;background:var(--acc)!important;color:#fff!important;box-shadow:0 6px 20px rgba(37,99,235,.45);margin-top:-22px;justify-content:center}
+.plus svg{width:26px;height:26px;stroke-width:2.6}
+.hab{display:flex;align-items:center;gap:12px;width:100%;background:transparent;border:0;border-top:1px solid var(--line);padding:11px 2px;text-align:start}
+.hab:first-child{border-top:0}
+.hab .box{width:26px;height:26px;border-radius:8px;border:2px solid #3a3a3a;display:grid;place-items:center;font-weight:700;flex:none;color:#fff}
+.hab.on .box{background:var(--acc);border-color:var(--acc)}
+.hab.on b{color:var(--mute);text-decoration:line-through}
+.hab .t{flex:1;min-width:0}.hab .t b{display:block;font-size:15px}.hab .t small{color:var(--mute);font-size:12px}
+.alert{display:flex;align-items:center;gap:10px;width:100%;text-align:start;background:var(--card);border:1px solid var(--line);border-inline-start:4px solid var(--acc);border-radius:14px;padding:11px 14px;margin-bottom:8px}
+.alert.amber{border-inline-start-color:var(--amber)}.alert.red{border-inline-start-color:#ef6b5b}
+.alert .t{flex:1}.alert b{display:block;font-size:14px}.alert small{color:var(--mute);font-size:12px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 6px;font-weight:600;font-size:14px}
+.tile span{font-size:24px;line-height:1;color:#8cb4ff}
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10;display:flex;align-items:flex-end;justify-content:center}
 .sheet>div{background:#0d0d0d;border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;width:100%;max-width:520px;max-height:92vh;overflow:auto;padding:18px 16px calc(20px + env(safe-area-inset-bottom))}
 .amt{font-size:40px;font-weight:700;text-align:center;border:0;background:transparent;direction:ltr}
@@ -65,7 +80,6 @@ nav svg,.fab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-wid
 </head>
 <body>
 <main id="app"><p class="mute">جارٍ التحميل…</p></main>
-<button class="fab" id="fab" hidden aria-label="إضافة"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 <nav id="nav" hidden></nav>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="sheet"></div>
@@ -89,12 +103,21 @@ const ERR = {
 };
 const errText = e => { const m = (e && (e.message || e)) + ''; for (const k in ERR) if (m.includes(k)) return ERR[k]; return 'حصل خطأ: ' + m; };
 
-let HAB = null, USER = null, OWNER = false, tab = 'home', sub = 'over', month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let USER = null, OWNER = false, PUSH = {}, tab = 'today', sub = 'over', month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let D = { accounts: [], bal: {}, cards: {}, cats: [], budgets: {}, feed: [], sav: new Set(), loans: [] };
 
 function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = bad ? 'err' : ''; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 3000); }
 
+async function loadHabits() {
+  const since = ymd(new Date(Date.now() - 8 * 864e5));
+  const r = await SB.from('habit_docs').select('col,id,data').in('col', ['habits', 'days', 'settings']).or(`col.neq.days,id.gte.${since}`);
+  if (!r.error) { HB.habits = {}; HB.days = {}; HB.settings = {}; for (const x of r.data) HB[x.col][x.id] = x.data; }
+  const p = await SB.from('habit_push').select('endpoint,money_at').limit(1);
+  PUSH = p.data && p.data[0] ? { on: true, money_at: p.data[0].money_at } : {};
+}
 async function load() {
+  await loadHabits();
+  if (!OWNER) return render();
   const from = ymd(month), to = ymd(new Date(month.getFullYear(), month.getMonth() + 1, 1));
   const [a, b, p, c, bu, f, m, l] = await Promise.all([
     SB.from('accounts').select('id,name,kind').is('archived_at', null).in('kind', ['cash', 'bank', 'credit_card']).order('created_at'),
@@ -114,14 +137,13 @@ async function load() {
   D.feed = f.data;
   D.sav = new Set((m.data || []).filter(r => r.savings).map(r => r.account_id));
   D.loans = (l.data || []).filter(r => Number(r.remaining_minor) > 0);
-  const h = await SB.from('habit_docs').select('data').eq('col', 'days').eq('id', ymd(new Date())).maybeSingle();
-  HAB = h.data ? { due: (h.data.data.due || []).length, done: (h.data.data.done || []).length } : { due: 0, done: 0 };
+  const sn = await SB.rpc('salary_snapshot', { p_month: ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 1)) });
+  SNAP = sn.error ? null : sn.data;
   render();
 }
 const catOf = id => D.cats.find(c => c.id === id) || { name: 'غير مصنّف', color: '#777777', kind: 'expense' };
 const accOf = id => D.accounts.find(a => a.id === id) || { name: '؟', kind: '' };
 const accKind = (k, id) => k === 'credit_card' ? 'كريدت' : D.sav.has(id) ? 'ادخار' : k === 'bank' ? 'فيزا / بنك' : 'كاش';
-const head = t => `<div class="row"><h1>${t}</h1><button class="ghost" onclick="go('home')">‹ الرئيسية</button></div>`;
 const spendable = () => D.accounts.filter(a => a.kind !== 'credit_card' && !D.sav.has(a.id));
 const savings = () => D.accounts.filter(a => D.sav.has(a.id));
 const sum = (xs, f) => xs.reduce((s, x) => s + f(x), 0);
@@ -141,102 +163,197 @@ function totals() {
 }
 function cardInfo(a) { const p = D.cards[a.id], owed = -(D.bal[a.id] || 0); return { owed, limit: p ? Number(p.limit_minor) : 0, avail: p ? Number(p.limit_minor) - owed : 0, p }; }
 
+// ---------- habits (same data as the habit app) ----------
+const HB = { habits: {}, days: {}, settings: {} };
+const DOW = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const todayK = () => ymd(new Date());
+const live = (h, k) => h.from <= k && (!h.to || k < h.to);
+const isWeek = h => h && h.mode === 'week';
+const HL = () => Object.values(HB.habits).sort((a, b) => (a.o || 0) - (b.o || 0));
+const dueOn = k => { const w = new Date(k + 'T12:00').getDay(); return HL().filter(h => !isWeek(h) && live(h, k) && (h.days || []).includes(w)); };
+function habToday() {
+  const k = todayK(), d = HB.days[k] || {};
+  if (d.off) return { off: true, list: [], week: [], done: 0, due: 0 };
+  const ids = (d.due || dueOn(k).map(h => h.id)).filter(id => HB.habits[id] && !isWeek(HB.habits[id]));
+  const done = new Set(d.done || []), cnt = d.cnt || {};
+  const ws = (HB.settings.main || {}).ws ?? 6, dow = new Date().getDay();
+  const start = ymd(new Date(Date.now() - ((dow - ws + 7) % 7) * 864e5));
+  const week = HL().filter(h => isWeek(h) && live(h, k)).map(h => {
+    let n = 0; for (const day in HB.days) if (day >= start && day <= k && (HB.days[day].done || []).includes(h.id)) n++;
+    return { h, n, target: +h.target || 1, doneToday: done.has(h.id) };
+  });
+  return { off: false, list: ids.map(id => ({ h: HB.habits[id], on: done.has(id), c: cnt[id] || 0 })), week, done: ids.filter(i => done.has(i)).length, due: ids.length };
+}
+async function toggleHabit(id) {
+  const k = todayK(), h = HB.habits[id]; if (!h) return;
+  const d = Object.assign({ day: k }, HB.days[k]), done = new Set(d.done || []);
+  if (!isWeek(h)) { const due = (d.due || dueOn(k).map(x => x.id)).slice(); if (!due.includes(id)) due.push(id); d.due = due; }
+  if (h.type === 'count' && !isWeek(h)) { const c = Object.assign({}, d.cnt), g = h.goal || 1; c[id] = (c[id] || 0) >= g ? 0 : g; d.cnt = c; c[id] >= g ? done.add(id) : done.delete(id); }
+  else done.has(id) ? done.delete(id) : done.add(id);
+  d.done = [...done]; HB.days[k] = d; render();
+  const r = await SB.from('habit_docs').upsert({ col: 'days', id: k, data: d, updated_at: new Date().toISOString() });
+  if (r.error) toast('مااتحفظتش، جرّب تاني', true);
+}
+function ring(p, size, label) {
+  const r = size / 2 - 6, c = 2 * Math.PI * r;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="#1d1d1d" stroke-width="7"/>
+  <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--acc)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(c * Math.min(p, 1)).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
+  <text x="50%" y="54%" text-anchor="middle" dominant-baseline="middle" fill="var(--ink)" font-size="${size / 4.5}" font-weight="700">${label}</text></svg>`;
+}
+function habList(limit) {
+  const t = habToday();
+  if (t.off) return '<p class="mute small">النهارده إجازة من العادات.</p>';
+  if (!t.list.length && !t.week.length) return `<p class="mute small">مفيش عادات النهارده. <a href="habits/" style="color:#8cb4ff">ضيف عادة ›</a></p>`;
+  const item = (h, on, sub) => `<button class="hab ${on ? 'on' : ''}" onclick="toggleHabit('${h.id}')"><span class="box">${on ? '✓' : ''}</span><span class="t"><b>${esc(h.n)}</b>${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+  const rows = t.list.map(x => item(x.h, x.on, x.h.type === 'count' ? `${x.c} من ${x.h.goal || 1} ${esc(x.h.unit || '')}` : (x.h.rem ? '🔔 ' + x.h.rem : '')))
+    .concat(t.week.map(w => item(w.h, w.doneToday, `الأسبوع ده ${w.n} من ${w.target}`)));
+  return rows.slice(0, limit || 99).join('') + (limit && rows.length > limit ? `<button class="ghost small" style="width:100%" onclick="go('habits')">كل العادات (${rows.length}) ›</button>` : '');
+}
+
+// ---------- alerts: My Money plan + budgets + loans + habits ----------
+let SNAP = null;
+function alerts() {
+  const out = [], k = todayK(), soon = ymd(new Date(Date.now() + 7 * 864e5));
+  if (OWNER) {
+    for (const n of [...(SNAP?.overdue || []), ...(SNAP?.notifications || [])])
+      if (n.due_date <= soon && Number(n.remaining_minor) > 0) out.push({ tone: n.due_date < k ? 'red' : 'amber', text: `${esc(n.title)}: ${money(n.remaining_minor)}`, sub: n.due_date < k ? 'متأخر من ' + n.due_date : 'مستحق ' + n.due_date, go: "location.href='money/'" });
+    const t = totals();
+    for (const c of D.cats.filter(c => c.kind === 'expense')) { const s = t.sp[c.id] || 0, b = budgetOf(c); if (b && s / b >= .85) out.push({ tone: s >= b ? 'red' : 'amber', text: s >= b ? `خلّصت ميزانية ${esc(c.name)}` : `قرّبت تخلص ميزانية ${esc(c.name)}`, sub: `${money(s)} من ${money(b)}`, go: "msub='bud';go('money')" }); }
+    const lim = ymd(new Date(Date.now() + 3 * 864e5));
+    for (const l of D.loans) if (l.due_date <= lim) out.push({ tone: l.due_date < k ? 'red' : 'amber', text: l.kind === 'receivable' ? `${esc(l.title)} يرجعلك ${money(l.remaining_minor)}` : `ترجع ${money(l.remaining_minor)} لـ ${esc(l.title)}`, sub: l.due_date < k ? 'متأخر من ' + l.due_date : 'يوم ' + l.due_date, go: `openSettle('${l.id}')` });
+  }
+  const h = habToday(), left = h.due - h.done;
+  if (new Date().getHours() >= 18 && left > 0) out.push({ tone: 'blue', text: `فاضلك ${left} من عادات النهارده`, sub: 'لسه فيه وقت', go: "go('habits')" });
+  return out;
+}
+const alertHtml = a => `<button class="alert ${a.tone}" onclick="${a.go}"><span class="t"><b>${a.text}</b><small>${a.sub}</small></span><span class="mute">‹</span></button>`;
+
 // ---------- screens ----------
-const ICON = { hab: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8 12l3 3 5-6', mm: 'M3 7h18v12H3zM3 11h18M16 15h2', home: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z', exp: 'M4 6h16v12H4zM4 10h16M8 15h3', acc: 'M3 10l9-6 9 6M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18', set: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4' };
+const ICON = { today: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z', habits: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM8 12l3 3 5-6', money: 'M3 7h18v12H3zM3 11h18M16 15h2', me: 'M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', plus: 'M12 5v14M5 12h14' };
+let msub = 'over';
 function render() {
-  const out = !USER || !OWNER;
-  $('#nav').hidden = $('#fab').hidden = out;
+  $('#nav').hidden = !USER;
   if (!USER) return rLogin();
-  if (!OWNER) { $('#app').innerHTML = `<h1>الحساب ده مش مفعّل</h1><p class="mute">اطلب من Claude يفعّل حسابك في النسخة التجريبية.</p><button class="ghost" onclick="signOut()">خروج</button>`; return; }
-  $('#nav').innerHTML = [['home', 'الرئيسية'], ['hab', 'العادات'], ['exp', 'المصاريف'], ['acc', 'الحسابات'], ['mm', 'ماي مني']].map(([k, l]) =>
-    `<button class="${tab === k ? 'on' : ''}" onclick="${k === 'hab' ? "location.href='habits/'" : k === 'mm' ? "location.href='money/'" : "go('" + k + "')"}"><svg viewBox="0 0 24 24"><path d="${ICON[k]}"/></svg>${l}</button>`).join('');
-  const lab = '<div class="lab">نسخة تجريبية: الأرقام هنا مش فلوسك الحقيقية</div>';
-  $('#app').innerHTML = lab + ({ home: rHome, exp: rExp, acc: rAcc, set: rSet })[tab]();
+  const tabs = OWNER ? [['today', 'اليوم'], ['habits', 'العادات'], ['plus', ''], ['money', 'فلوسي'], ['me', 'أنا']] : [['today', 'اليوم'], ['habits', 'العادات'], ['me', 'أنا']];
+  $('#nav').style.gridTemplateColumns = `repeat(${tabs.length},1fr)`;
+  $('#nav').innerHTML = tabs.map(([k, l]) => k === 'plus'
+    ? `<button class="plus" onclick="openActions()" aria-label="إضافة"><svg viewBox="0 0 24 24"><path d="${ICON.plus}"/></svg></button>`
+    : `<button class="${tab === k ? 'on' : ''}" onclick="go('${k}')"><svg viewBox="0 0 24 24"><path d="${ICON[k]}"/></svg>${l}</button>`).join('');
+  $('#app').innerHTML = '<div class="lab">نسخة تجريبية: الأرقام هنا مش فلوسك الحقيقية</div>' + ({ today: rToday, habits: rHabits, money: rMoney, me: rMe })[tab]();
 }
 function go(t) { tab = t; render(); scrollTo(0, 0); }
+const head = (t, sub) => `<div class="row" style="margin:6px 0 14px"><div><h1 style="margin:0">${t}</h1>${sub ? `<span class="mute small">${sub}</span>` : ''}</div>${tab !== 'today' ? `<button class="ghost small" onclick="go('today')">‹ اليوم</button>` : ''}</div>`;
 function monthBar() {
   return `<div class="row" style="margin-bottom:12px"><button class="ghost" onclick="shiftMonth(-1)" aria-label="الشهر السابق">›</button>
   <b>${MONTHS[month.getMonth()]} ${month.getFullYear()}</b><button class="ghost" onclick="shiftMonth(1)" aria-label="الشهر التالي">‹</button></div>`;
 }
 function shiftMonth(n) { month = new Date(month.getFullYear(), month.getMonth() + n, 1); load(); }
 
-function rHome() {
-  const t = totals(), w = worth(), cards = D.accounts.filter(a => a.kind === 'credit_card');
-  const now = new Date(), daysLeft = Math.max(1, new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate() - (now.getMonth() === month.getMonth() ? now.getDate() : 0) + 1);
-  const left = t.bud - t.exp, pct = t.bud ? Math.min(100, t.exp / t.bud * 100) : 0;
-  const line = (l, v, cls) => `<div class="row" style="padding:6px 0"><span class="mute small">${l}</span><b class="${cls || ''}">${money(v)}</b></div>`;
-  const hb = HAB ? `<a class="card" href="habits/" style="display:block;color:inherit;text-decoration:none"><div class="row"><span class="mute small">عادات اليوم</span><span class="mute small">فتح العادات ‹</span></div>
-  <div class="big">${HAB.done} <span class="mute small">من ${HAB.due}</span></div><div class="bar"><i style="width:${HAB.due ? HAB.done / HAB.due * 100 : 0}%;background:var(--acc)"></i></div></a>` : '';
-  const quick = `<div class="g2" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px">
-    <button class="ghost" onclick="openAdd('expense')">− مصروف</button><button class="ghost" onclick="openAdd('income')">+ دخل</button>
-    <button class="ghost" onclick="openTransfer()">تحويل</button><button class="ghost" onclick="openLoan()">سلفة</button></div>`;
-  const recent = D.feed.slice(0, 4).map(x => { const c = catOf(x.category_id); return `<div class="row" style="padding:6px 0"><span><span class="dot" style="display:inline-block;background:${c.color}"></span> ${esc(c.name)} <span class="mute small">${x.spent_on.slice(5)}</span></span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${money(x.amount_minor)}</b></div>`; }).join('');
-  const loans = D.loans.slice(0, 3).map(x => `<div class="row" style="padding:6px 0"><span>${esc(x.title)} <span class="mute small">${x.kind === 'receivable' ? 'ليك' : 'عليك'}</span></span><b class="${x.kind === 'receivable' ? 'pos' : 'neg'}">${money(x.remaining_minor)}</b></div>`).join('');
-  return `<div class="row"><h1>الرئيسية</h1><button class="ghost" onclick="go('set')">الإعدادات</button></div>${hb}${quick}
-  <div class="card"><div class="row"><span class="mute small">صافي فلوسك</span><button class="ghost small" onclick="go('acc')">الحسابات ‹</button></div><div class="big">${money(w.net)}</div>
-  ${line('كاش وبنوك', w.cash)}${w.sav ? line('ادخار', w.sav, 'pos') : ''}${w.cards ? line('على الكريدت', w.cards, 'neg') : ''}${w.lent ? line('ليك عند الناس', w.lent, 'pos') : ''}${w.owe ? line('عليك للناس', w.owe, 'neg') : ''}</div>
-  ${monthBar()}
-  <div class="card" onclick="sub='bud';go('exp')" style="cursor:pointer"><div class="row"><span class="mute small">مصروف الشهر</span><span class="mute small">${left >= 0 ? 'متاح يوميًا ' + money(left / daysLeft) : 'زيادة ' + money(-left)}</span></div>
-  <div class="big">${money(t.exp)} <span class="mute small">من ${money(t.bud)}</span></div>
-  <div class="bar"><i style="width:${pct}%;background:${pct >= 100 ? 'var(--red)' : pct > 85 ? 'var(--amber)' : 'var(--acc)'}"></i></div>
-  <div class="row" style="margin-top:8px"><span class="mute small">دخل الشهر</span><b class="pos">${money(t.inc)}</b></div></div>
-  ${cards.length ? `<div class="card"><h2>الكريدت</h2>${cards.map(a => { const c = cardInfo(a); return `<div class="row" style="padding:6px 0"><span>${esc(a.name)} <span class="mute small">متاح ${money(c.avail)}</span></span><b class="neg">${money(c.owed)}</b></div>`; }).join('')}</div>` : ''}
-  ${loans ? `<div class="card"><div class="row"><h2>السلف</h2><button class="ghost small" onclick="go('acc')">الكل ‹</button></div>${loans}</div>` : ''}
-  ${recent ? `<div class="card"><div class="row"><h2>آخر العمليات</h2><button class="ghost small" onclick="sub='tx';go('exp')">الكل ‹</button></div>${recent}</div>` : ''}
-  ${D.accounts.length ? '' : `<div class="card"><h2>ابدأ من هنا</h2><p class="mute small">ضيف حساباتك (كاش، بنك، ادخار) من تاب الحسابات.</p></div>`}`;
+function rToday() {
+  const now = new Date(), hr = now.getHours(), h = habToday(), al = alerts();
+  const greet = hr < 12 ? 'صباح الخير' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
+  let money_ = '';
+  if (OWNER) {
+    const k = todayK(), spentToday = sum(D.feed.filter(x => x.kind === 'expense' && x.spent_on === k), x => Number(x.amount_minor));
+    const t = totals(), left = t.bud - t.exp, daysLeft = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1);
+    const hasPlan = SNAP && Number(SNAP.effective_income_minor) > 0;
+    const w = worth();
+    money_ = `<div class="card" onclick="go('money')" style="cursor:pointer"><div class="row"><h2>فلوسك</h2><span class="mute small">فلوسي ‹</span></div>
+    <div class="g2" style="margin-top:4px"><div><span class="mute small">صرفت النهارده</span><div class="big neg">${money(spentToday)}</div></div>
+    <div><span class="mute small">${hasPlan ? 'تقدر تصرف لحد المرتب' : 'متاح تصرفه يوميًا'}</span><div class="big pos">${money(hasPlan ? SNAP.safe_minor : Math.max(0, left) / daysLeft)}</div></div></div>
+    ${t.bud ? `<div class="bar"><i style="width:${Math.min(100, t.exp / t.bud * 100)}%;background:${t.exp >= t.bud ? 'var(--red)' : t.exp / t.bud > .85 ? 'var(--amber)' : 'var(--acc)'}"></i></div><span class="mute small">مصروف الشهر ${money(t.exp)} من ${money(t.bud)}</span>` : ''}
+    <div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><span class="mute small">صافي فلوسك</span><b>${money(w.net)}</b></div>
+    ${hasPlan ? '' : `<p class="mute small" style="margin:8px 0 0">سجّل مرتبك في <a href="money/" style="color:#8cb4ff" onclick="event.stopPropagation()">ماي مني</a> وأقولك تقدر تصرف كام لحد المرتب.</p>`}</div>`;
+  }
+  const recent = OWNER ? D.feed.slice(0, 3).map(x => { const c = catOf(x.category_id); return `<div class="row" style="padding:7px 0"><span><span class="dot" style="display:inline-block;background:${c.color}"></span> ${esc(c.name)}${x.note ? ` <span class="mute small">${esc(x.note)}</span>` : ''}</span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${money(x.amount_minor)}</b></div>`; }).join('') : '';
+  return `<div style="margin:8px 0 16px"><span class="mute">${DOW[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]}</span><h1 style="margin:2px 0 0">${greet}</h1></div>
+  ${al.length ? `<div style="margin-bottom:12px">${al.slice(0, 4).map(alertHtml).join('')}</div>` : ''}
+  <div class="card"><div class="row" style="align-items:flex-start"><div><h2>عاداتك النهارده</h2><span class="mute small">${h.off ? 'إجازة' : h.due ? `خلّصت ${h.done} من ${h.due}` : ''}</span></div>${h.due ? ring(h.done / h.due, 64, Math.round(h.done / h.due * 100) + '%') : ''}</div>
+  <div style="margin-top:10px">${habList(4)}</div></div>
+  ${money_}
+  ${recent ? `<div class="card"><div class="row"><h2>آخر العمليات</h2><button class="ghost small" onclick="msub='tx';go('money')">الكل ›</button></div>${recent}</div>` : ''}`;
 }
 
-function rExp() {
-  const t = totals();
-  const seg = [['over', 'نظرة عامة'], ['tx', 'العمليات'], ['bud', 'الميزانية']].map(([k, l]) => `<button class="${sub === k ? 'on' : ''}" onclick="sub='${k}';render()">${l}</button>`).join('');
+function rHabits() {
+  const h = habToday();
+  return `${head('العادات', h.due ? `خلّصت ${h.done} من ${h.due} النهارده` : '')}
+  ${h.due ? `<div style="display:flex;justify-content:center;margin-bottom:12px">${ring(h.done / h.due, 120, h.done + '/' + h.due)}</div>` : ''}
+  <div class="card">${habList()}</div>
+  <a class="btn" href="habits/" style="display:block;text-align:center;text-decoration:none">إدارة العادات والإحصائيات ›</a>
+  <p class="mute small" style="text-align:center;margin-top:10px">التعديل والإضافة والإحصائيات في صفحة العادات الكاملة.</p>`;
+}
+
+function rMoney() {
+  const t = totals(), w = worth();
+  const seg = [['over', 'نظرة'], ['tx', 'العمليات'], ['bud', 'الميزانية'], ['acc', 'الحسابات']].map(([k, l]) => `<button class="${msub === k ? 'on' : ''}" onclick="msub='${k}';render()">${l}</button>`).join('');
   let body = '';
-  if (sub === 'over') {
+  if (msub === 'over') {
     const cats = D.cats.filter(c => c.kind === 'expense');
-    body = `<div class="g2"><div class="card"><span class="mute small">المصروف</span><div class="big neg">${money(t.exp)}</div></div><div class="card"><span class="mute small">الدخل</span><div class="big pos">${money(t.inc)}</div></div></div>
+    body = `<div class="card"><span class="mute small">صافي فلوسك</span><div class="big">${money(w.net)}</div>
+    <div class="row small"><span class="mute">كاش وبنوك</span><b>${money(w.cash)}</b></div>${w.sav ? `<div class="row small"><span class="mute">ادخار</span><b class="pos">${money(w.sav)}</b></div>` : ''}
+    ${w.cards ? `<div class="row small"><span class="mute">على الكريدت</span><b class="neg">${money(w.cards)}</b></div>` : ''}${w.lent ? `<div class="row small"><span class="mute">ليك عند الناس</span><b class="pos">${money(w.lent)}</b></div>` : ''}${w.owe ? `<div class="row small"><span class="mute">عليك للناس</span><b class="neg">${money(w.owe)}</b></div>` : ''}</div>
+    ${monthBar()}
+    <div class="g2"><div class="card"><span class="mute small">المصروف</span><div class="big neg">${money(t.exp)}</div></div><div class="card"><span class="mute small">الدخل</span><div class="big pos">${money(t.inc)}</div></div></div>
     <div class="g3">${cats.map(c => { const s = t.sp[c.id] || 0, b = budgetOf(c), p = b ? s / b : 0, col = p > 1 ? '#ef6b5b' : p > .85 ? '#e7b04a' : c.color;
       return `<div class="cat"><span>${esc(c.name)}</span><svg width="54" height="54" viewBox="0 0 64 64" aria-hidden="true" style="display:block;margin:6px auto"><circle cx="32" cy="32" r="27" fill="none" stroke="#262626" stroke-width="6"/><circle cx="32" cy="32" r="27" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(Math.min(p, 1) * 169.6).toFixed(1)} 169.6" transform="rotate(-90 32 32)"/></svg><b>${money(s)}</b></div>`; }).join('')}</div>
-    ${cats.length ? '' : '<p class="mute">مفيش تصنيفات لسه. ضيفها من الإعدادات.</p>'}`;
-  } else if (sub === 'tx') {
+    <a class="card" href="money/" style="display:block;color:inherit;text-decoration:none;margin-top:12px"><div class="row"><span><b>خطة المرتب والأقساط</b><br><span class="mute small">في ماي مني: المرتب، الالتزامات، كشوف البطاقات</span></span><span class="mute">‹</span></div></a>`;
+  } else if (msub === 'tx') {
     let last = '';
-    body = D.feed.map(x => { const c = catOf(x.category_id), a = accOf(x.account_id), head = x.spent_on !== last ? `<p class="mute small" style="margin:14px 4px 6px">${x.spent_on}</p>` : ''; last = x.spent_on;
-      return head + `<button class="tx" onclick="openEdit('${x.id}')"><span class="dot" style="background:${c.color}"></span><span class="t"><b>${esc(c.name)}</b><small>${esc(x.note || '')}${x.note ? ' · ' : ''}${esc(a.name)} (${accKind(a.kind, a.id)})${x.origin === 'my_money' ? ' · من ماي مني' : ''}</small></span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${x.kind === 'income' ? '+' : '−'}${money(x.amount_minor)}</b></button>`; }).join('') || '<p class="mute">مفيش عمليات في الشهر ده.</p>';
-  } else {
-    body = `<div class="card"><span class="mute small">الميزانية الشهرية</span><div class="big">${money(t.bud)}</div><span class="mute small">المتبقي ${money(Math.max(0, t.bud - t.exp))}</span></div>` +
+    body = monthBar() + (D.feed.map(x => { const c = catOf(x.category_id), a = accOf(x.account_id), hd = x.spent_on !== last ? `<p class="mute small" style="margin:14px 4px 6px">${x.spent_on}</p>` : ''; last = x.spent_on;
+      return hd + `<button class="tx" onclick="openEdit('${x.id}')"><span class="dot" style="background:${c.color}"></span><span class="t"><b>${esc(c.name)}</b><small>${esc(x.note || '')}${x.note ? ' · ' : ''}${esc(a.name)} (${accKind(a.kind, a.id)})${x.origin === 'my_money' ? ' · من ماي مني' : ''}</small></span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${x.kind === 'income' ? '+' : '−'}${money(x.amount_minor)}</b></button>`; }).join('') || '<p class="mute">مفيش عمليات في الشهر ده.</p>');
+  } else if (msub === 'bud') {
+    body = monthBar() + `<div class="card"><span class="mute small">الميزانية الشهرية</span><div class="big">${money(t.bud)}</div><span class="mute small">المتبقي ${money(Math.max(0, t.bud - t.exp))}</span></div>` +
       D.cats.filter(c => c.kind === 'expense').map(c => { const s = t.sp[c.id] || 0, b = budgetOf(c), p = b ? s / b * 100 : 0;
         return `<div class="card"><div class="row"><b>${esc(c.name)}</b><span class="${s > b ? 'neg' : 'mute'} small">${s > b ? 'زيادة ' + money(s - b) : 'متبقي ' + money(b - s)}</span></div>
-        <div class="bar"><i style="width:${Math.min(100, p)}%;background:${p > 100 ? '#ef6b5b' : p > 85 ? '#e7b04a' : c.color}"></i></div><span class="mute small">${money(s)} من ${money(b)}</span></div>`; }).join('');
-  }
-  return `${head('المصاريف')}${monthBar()}<div class="seg">${seg}</div>${body}`;
+        <div class="bar"><i style="width:${Math.min(100, p)}%;background:${p > 100 ? '#ef6b5b' : p > 85 ? '#e7b04a' : c.color}"></i></div><span class="mute small">${money(s)} من ${money(b)}</span></div>`; }).join('') +
+      `<button class="ghost" style="width:100%" onclick="go('me')">تعديل الميزانيات والتصنيفات</button>`;
+  } else body = rAccBody();
+  return `${head('فلوسي')}<div class="seg">${seg}</div>${body}`;
 }
 
-function rAcc() {
+function rAccBody() {
   const w = worth();
   const row = a => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${esc(a.name)} <span class="mute small">${accKind(a.kind, a.id)}</span></span><b>${money(D.bal[a.id] || 0)}</b></div>`;
   const loanRow = x => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${esc(x.title)}<br><span class="mute small">${x.due_date}</span></span>
     <span><b class="${x.kind === 'receivable' ? 'pos' : 'neg'}">${money(x.remaining_minor)}</b> <button class="ghost small" onclick="openSettle('${x.id}')">${x.kind === 'receivable' ? 'استلمت' : 'سدّدت'}</button></span></div>`;
   const lent = D.loans.filter(x => x.kind === 'receivable'), owe = D.loans.filter(x => x.kind === 'debt');
-  return `${head('الحسابات')}
-  <div class="card"><span class="mute small">صافي فلوسك</span><div class="big">${money(w.net)}</div></div>
-  <div class="card"><div class="row"><h2>كاش وبنوك (فيزا)</h2><b>${money(w.cash)}</b></div>${spendable().map(row).join('') || '<p class="mute small">مفيش حسابات.</p>'}</div>
+  return `<div class="card"><div class="row"><h2>كاش وبنوك (فيزا)</h2><b>${money(w.cash)}</b></div>${spendable().map(row).join('') || '<p class="mute small">مفيش حسابات.</p>'}</div>
   <div class="card"><div class="row"><h2>ادخار</h2><b class="pos">${money(w.sav)}</b></div>${savings().map(row).join('') || '<p class="mute small">مفيش حسابات ادخار.</p>'}</div>
   <div class="card"><h2>بطاقات الكريدت</h2>
   ${D.accounts.filter(a => a.kind === 'credit_card').map(a => { const c = cardInfo(a); return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row"><b>${esc(a.name)}</b><b class="neg">${money(c.owed)}</b></div>
     <div class="row mute small"><span>الحد ${money(c.limit)}</span><span>المتاح ${money(c.avail)}</span></div>${c.p ? `<div class="mute small">الكشف يوم ${c.p.statement_day} · السداد يوم ${c.p.due_day}</div>` : ''}
-    ${c.owed > 0 ? `<button class="ghost" style="margin-top:8px" onclick="openRepay('${a.id}')">سداد البطاقة</button>` : ''}</div>`; }).join('') || '<p class="mute small">مفيش بطاقات.</p>'}</div>
+    ${c.owed > 0 ? `<button class="ghost" style="margin-top:8px" onclick="openRepay('${a.id}')">سداد البطاقة</button>` : ''}</div>`; }).join('') || '<p class="mute small">مفيش بطاقات. ضيفها من <a href="money/" style="color:#8cb4ff">ماي مني</a>.</p>'}</div>
   <div class="card"><div class="row"><h2>سلف ليك عند الناس</h2><b class="pos">${money(w.lent)}</b></div>${lent.map(loanRow).join('') || '<p class="mute small">مفيش.</p>'}</div>
   <div class="card"><div class="row"><h2>سلف عليك للناس</h2><b class="neg">${money(w.owe)}</b></div>${owe.map(loanRow).join('') || '<p class="mute small">مفيش.</p>'}</div>
-  <div class="g2"><button class="ghost" onclick="openAccount()">+ حساب</button><button class="ghost" onclick="openLoan()">+ سلفة</button></div>
-  <button class="ghost" style="width:100%;margin-top:10px" onclick="openTransfer()">تحويل بين حساباتك</button>`;
+  <div class="g2"><button class="ghost" onclick="openAccount()">+ حساب</button><button class="ghost" onclick="openLoan()">+ سلفة</button></div>`;
 }
 
-function rSet() {
+function rMe() {
   const row = c => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span><span class="dot" style="display:inline-block;background:${c.color}"></span> ${esc(c.name)}</span>
     ${c.kind === 'expense' ? `<input style="width:120px;direction:ltr" inputmode="decimal" aria-label="ميزانية ${esc(c.name)}" value="${Number(c.budget_minor) / 100}" onchange="setBudget('${c.id}',this.value)">` : '<span class="mute small">دخل</span>'}</div>`;
-  return `${head('الإعدادات')}
-  <div class="card"><h2>تصنيفات المصاريف والميزانية الشهرية</h2>${D.cats.filter(c => c.kind === 'expense').map(row).join('') || '<p class="mute small">مفيش.</p>'}</div>
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  return `${head('أنا')}
+  <div class="card"><h2>الإشعارات</h2>
+  <p class="mute small">${OWNER ? 'تذكير العادات، وتنبيهات الفلوس: الميزانية، ومواعيد الكريدت، والسلف.' : 'تذكير العادات.'}</p>
+  ${OWNER ? `<label for="mt">ميعاد تنبيهات الفلوس كل يوم</label><input id="mt" type="time" value="${esc(PUSH.money_at || '10:00')}" onchange="setMoneyAt(this.value)" dir="ltr">` : ''}
+  <button class="btn" style="margin-top:12px" onclick="pushOn()">${perm === 'granted' && PUSH.on ? 'الإشعارات شغّالة ✓' : 'تفعيل الإشعارات'}</button>
+  ${perm === 'unsupported' ? '<p class="mute small">على الآيفون: ضيف التطبيق للشاشة الرئيسية الأول (مشاركة ثم إضافة إلى الشاشة الرئيسية).</p>' : ''}</div>
+  ${OWNER ? `<div class="card"><h2>تصنيفات المصاريف والميزانية</h2>${D.cats.filter(c => c.kind === 'expense').map(row).join('') || '<p class="mute small">مفيش.</p>'}</div>
   <div class="card"><h2>تصنيفات الدخل</h2>${D.cats.filter(c => c.kind === 'income').map(row).join('') || '<p class="mute small">مفيش.</p>'}</div>
-  <button class="ghost" style="width:100%;margin-bottom:10px" onclick="openCategory()">+ تصنيف جديد</button>
+  <button class="ghost" style="width:100%;margin-bottom:12px" onclick="openCategory()">+ تصنيف جديد</button>
+  <a class="card" href="money/" style="display:block;color:inherit;text-decoration:none"><div class="row"><b>ماي مني الكامل</b><span class="mute">‹</span></div></a>` : ''}
+  <a class="card" href="habits/" style="display:block;color:inherit;text-decoration:none"><div class="row"><b>إعدادات العادات</b><span class="mute">‹</span></div></a>
   <div class="card"><h2>الحساب</h2><p class="mute small" dir="ltr">${esc(USER.email)}</p><button class="ghost" onclick="signOut()">خروج</button></div>`;
+}
+
+function openActions() {
+  const tile = (icon, l, fn) => `<button class="tile" onclick="closeSheet();${fn}"><span>${icon}</span>${l}</button>`;
+  const hasCard = D.accounts.some(a => a.kind === 'credit_card' && cardInfo(a).owed > 0);
+  sheet(`<div class="row"><h2 style="margin:0">تسجّل إيه؟</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
+  <div class="g3" style="margin-top:14px">
+  ${tile('−', 'مصروف', "openAdd('expense')")}${tile('+', 'دخل', "openAdd('income')")}${tile('⇄', 'تحويل', 'openTransfer()')}
+  ${tile('🤝', 'سلفة', 'openLoan()')}${hasCard ? tile('💳', 'سداد كريدت', "openRepay(D.accounts.find(a=>a.kind==='credit_card'&&cardInfo(a).owed>0).id)") : tile('🏦', 'حساب جديد', 'openAccount()')}${tile('✓', 'عادة جديدة', "location.href='habits/'")}
+  </div>`);
 }
 
 function rLogin() {
@@ -406,10 +523,28 @@ async function setBudget(id, v) {
   if (r.error) toast(errText(r.error), true); else { toast('اتحفظت الميزانية'); load(); }
 }
 
-$('#fab').onclick = () => openAdd('expense');
+
+// ---------- notifications (test project keys) ----------
+const VAPID = 'BFlFifgBi7ezwSS_2_BEaJP_lu_DnBsD3p-GnjQ96riXc0Dg3iD5NzdpoZNrNkG2f5ssRx_f47O6D1cliRnIWLQ';
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+async function pushOn() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast('على الآيفون: ضيف التطبيق للشاشة الرئيسية الأول', true);
+  if (await Notification.requestPermission() !== 'granted') return toast('الإشعارات مقفولة من إعدادات الموبايل', true);
+  const reg = await navigator.serviceWorker.ready;
+  const key = Uint8Array.from(atob(VAPID.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const r = await SB.from('habit_push').upsert({ endpoint: sub.endpoint, sub: sub.toJSON(), at: (HB.settings.main || {}).rem || '22:00', tz: Intl.DateTimeFormat().resolvedOptions().timeZone, money_at: PUSH.money_at || '10:00' });
+  if (r.error) return toast(errText(r.error), true);
+  PUSH.on = true; toast('اتفعّلت الإشعارات'); render();
+}
+async function setMoneyAt(v) {
+  PUSH.money_at = v;
+  if (PUSH.on) { const r = await SB.from('habit_push').update({ money_at: v }).eq('user_id', USER.id); if (r.error) return toast(errText(r.error), true); }
+  toast('هتوصلك تنبيهات الفلوس الساعة ' + v);
+}
 async function start(u) {
   USER = u; const r = await SB.rpc('is_owner'); OWNER = !r.error && r.data === true;
-  if (OWNER) await load(); else render();
+  await load();
 }
 (async () => { const { data } = await SB.auth.getSession(); if (data.session) start(data.session.user); else render(); })();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && OWNER) load(); });
