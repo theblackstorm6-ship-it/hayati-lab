@@ -303,6 +303,13 @@ function cardDue(id) {
   const date = ds[0].due_date, items = ds.filter(r => r.due_date === date);
   return { date, items, total: sum(items, r => Number(r.remaining_minor)) };
 }
+// Overview: what each credit card wants on its next due date, item by item, with a pay button.
+function cardDueCards() {
+  return D.accounts.filter(a => a.kind === 'credit_card').map(a => { const d = cardDue(a.id); if (!d) return '';
+    return `<div class="card"><div class="row"><span><b>${esc(a.name)}</b><br><span class="mute small">${t('dueOnDate', { d: d.date })}</span></span><b style="color:var(--amber)">${money(d.total)}</b></div>
+    ${d.items.map(r => `<div class="row small" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(r.title)}</span><b>${money(Number(r.remaining_minor))}</b></div>`).join('')}
+    <button class="ghost" style="width:100%;margin-top:8px" onclick="openRepay('${a.id}')">${t('payCard')}</button></div>`; }).join('');
+}
 function cardInfo(a) { const p = D.cards[a.id], owed = -(D.bal[a.id] || 0); return { owed, limit: p ? Number(p.limit_minor) : 0, avail: p ? Number(p.limit_minor) - owed : 0, p }; }
 
 // ---------- habits (same data as the habit app) ----------
@@ -441,13 +448,14 @@ function rHabits() {
 
 function rMoney() {
   const tt = totals(), w = worth();
-  const seg = [['over', t('sOver')], ['tx', t('sTx')], ['bud', t('sBud')], ['acc', t('sAcc')]].map(([k, l]) => `<button class="${msub === k ? 'on' : ''}" onclick="msub='${k}';render()">${l}</button>`).join('');
+  const seg = [['over', t('sOver')], ['acc', t('sAcc')], ['tx', t('sTx')], ['bud', t('sBud')]].map(([k, l]) => `<button class="${msub === k ? 'on' : ''}" onclick="msub='${k}';render()">${l}</button>`).join('');
   let body = '';
   if (msub === 'over') {
     const cats = D.cats.filter(c => c.kind === 'expense');
     body = `<div class="card"><span class="mute small">${t('net')}</span><div class="big">${money(w.net)}</div>
     <div class="row small"><span class="mute">${t('cashBanks')}</span><b>${money(w.cash)}</b></div>${w.sav ? `<div class="row small"><span class="mute">${t('savings')}</span><b class="pos">${money(w.sav)}</b></div>` : ''}
     ${w.cards ? `<div class="row small"><span class="mute">${t('onCards')}</span><b class="neg">${money(w.cards)}</b></div>` : ''}${w.lent ? `<div class="row small"><span class="mute">${t('lent')}</span><b class="pos">${money(w.lent)}</b></div>` : ''}${w.owe ? `<div class="row small"><span class="mute">${t('owe')}</span><b class="neg">${money(w.owe)}</b></div>` : ''}</div>
+    ${cardDueCards()}
     ${monthBar()}
     <div class="g2"><div class="card"><span class="mute small">${t('expenses')}</span><div class="big neg">${money(tt.exp)}</div></div><div class="card"><span class="mute small">${t('income')}</span><div class="big pos">${money(tt.inc)}</div></div></div>
     <div class="g3">${cats.map(c => { const s = tt.sp[c.id] || 0, b = budgetOf(c), p = b ? s / b : 0, col = p > 1 ? '#ef6b5b' : p > .85 ? '#e7b04a' : c.color;
