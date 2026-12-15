@@ -122,7 +122,7 @@ const STR = {
     tToday: 'اليوم', tHabits: 'العادات', tMoney: 'أموالي', tSettings: 'الإعدادات', add: 'إضافة', glance: 'لمحة عامة', gSalary: 'الراتب', gNext: 'الالتزام القادم', gMM: 'من ماي مني',
     lab: 'نسخة تجريبية: الأرقام هنا ليست بياناتك الحقيقية', backToday: '› اليوم', prevMonth: 'الشهر السابق', nextMonth: 'الشهر التالي', chev: '‹',
     gMorning: 'صباح الخير', gDay: 'طاب يومك', gEvening: 'مساء الخير', yourMoney: 'أموالك', moneyLink: 'أموالي ‹', spentToday: 'مصروف اليوم',
-    safe: 'المتاح للصرف حتى الراتب', daily: 'المتاح للصرف يوميًا', monthSpent: 'مصروف الشهر {a} من {b}', net: 'صافي الأموال',
+    safe: 'المتاح للصرف حتى الراتب', cashNow: 'فلوسك الآن (نقدي وبنك)', daily: 'المتاح للصرف يوميًا', monthSpent: 'مصروف الشهر {a} من {b}', net: 'صافي الأموال',
     salaryHint: 'سجّل راتبك في {link} ليظهر لك المبلغ المتاح للصرف حتى الراتب.', habitsToday: 'عادات اليوم', prayers: 'الصلوات', noPrayers: 'لا توجد صلوات مضافة.', dayOff: 'إجازة', doneOf: 'أنجزت {d} من {n}',
     recent: 'آخر العمليات', all: 'الكل ›', doneToday: 'أنجزت {d} من {n} اليوم', manageHabits: 'إدارة العادات والإحصائيات ›',
     habitsNote: 'التعديل والإضافة والإحصائيات متاحة في صفحة العادات الكاملة.',
@@ -177,7 +177,7 @@ const STR = {
     tToday: 'Today', tHabits: 'Habits', tMoney: 'Money', tSettings: 'Settings', add: 'Add', glance: 'At a glance', gSalary: 'Salary', gNext: 'Next payment', gMM: 'From My Money',
     lab: 'Test version: these numbers are not your real data', backToday: '‹ Today', prevMonth: 'Previous month', nextMonth: 'Next month', chev: '›',
     gMorning: 'Good morning', gDay: 'Good afternoon', gEvening: 'Good evening', yourMoney: 'Your money', moneyLink: 'Money ›', spentToday: 'Spent today',
-    safe: 'Safe to spend until payday', daily: 'Available per day', monthSpent: 'Spent this month: {a} of {b}', net: 'Net worth',
+    safe: 'Safe to spend until payday', cashNow: 'Money on hand (cash and bank)', daily: 'Available per day', monthSpent: 'Spent this month: {a} of {b}', net: 'Net worth',
     salaryHint: 'Add your salary in {link} to see how much you can spend until payday.', habitsToday: "Today's habits", prayers: 'Prayers', noPrayers: 'No prayers added.', dayOff: 'Day off', doneOf: '{d} of {n} done',
     recent: 'Recent transactions', all: 'All ›', doneToday: '{d} of {n} done today', manageHabits: 'Manage habits and stats ›',
     habitsNote: 'Editing, adding and stats are in the full habits page.',
@@ -396,14 +396,13 @@ function rToday() {
   if (OWNER) {
     const k = todayK(), spentToday = sum(D.feed.filter(x => x.kind === 'expense' && x.spent_on === k), x => Number(x.amount_minor));
     const tt = totals(), left = tt.bud - tt.exp, daysLeft = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1);
-    const hasPlan = SNAP && Number(SNAP.effective_income_minor) > 0;
     const w = worth();
     money_ = `<div class="card" onclick="go('money')" style="cursor:pointer"><div class="row"><h2>${t('yourMoney')}</h2><span class="mute small">${t('moneyLink')}</span></div>
     <div class="g2" style="margin-top:4px"><div><span class="mute small">${t('spentToday')}</span><div class="big neg">${money(spentToday)}</div></div>
-    <div><span class="mute small">${t(hasPlan ? 'safe' : 'daily')}</span><div class="big pos">${money(hasPlan ? SNAP.safe_minor : Math.max(0, left) / daysLeft)}</div></div></div>
+    <div><span class="mute small">${t('cashNow')}</span><div class="big pos">${money(w.cash)}</div></div></div>
     ${tt.bud ? `<div class="bar"><i style="width:${Math.min(100, tt.exp / tt.bud * 100)}%;background:${tt.exp >= tt.bud ? 'var(--red)' : tt.exp / tt.bud > .85 ? 'var(--amber)' : 'var(--acc)'}"></i></div><span class="mute small">${t('monthSpent', { a: money(tt.exp), b: money(tt.bud) })}</span>` : ''}
     <div class="row" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"><span class="mute small">${t('net')}</span><b>${money(w.net)}</b></div>
-    ${hasPlan ? '' : `<p class="mute small" style="margin:8px 0 0">${t('salaryHint', { link: mmLink() })}</p>`}</div>`;
+    </div>`;
   }
   let glance = '';
   if (OWNER) {
