@@ -18,7 +18,9 @@
     <div id="root"></div>
 <script>
 // Opened from Hayati: add a Hayati tab to this app's own bottom bar, built like the tabs beside it.
-(() => { let h = null; try { h = sessionStorage.getItem('hayati-back'); } catch {} if (!h) return;
+(() => { let h = new URLSearchParams(location.search).get('hayati');
+  try { if (h && new URL(h).origin === location.origin) sessionStorage.setItem('hayati-back', h); else h = sessionStorage.getItem('hayati-back'); } catch { h = null; }
+  if (!h) return;
   const add = () => {
     const nav = document.querySelector('nav'); if (!nav || nav.querySelector('[data-hayati]')) return;
     const src = [...nav.children].find(x => !x.classList.contains('central-add') && x.querySelector('svg')); if (!src) return;

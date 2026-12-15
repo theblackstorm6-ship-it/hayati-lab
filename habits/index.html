@@ -625,7 +625,9 @@ if('serviceWorker'in navigator&&location.protocol==='https:')0;
 <a href="../" style="position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;z-index:50;background:#2563eb;color:#fff;font-weight:700;border-radius:99px;padding:7px 14px;text-decoration:none;font-size:14px">‹ الرئيسية</a>
 <script>
 // Opened from Hayati: add a Hayati tab to this app's own bottom bar, built like the tabs beside it.
-(() => { let h = null; try { h = sessionStorage.getItem('hayati-back'); } catch {} if (!h) return;
+(() => { let h = new URLSearchParams(location.search).get('hayati');
+  try { if (h && new URL(h).origin === location.origin) sessionStorage.setItem('hayati-back', h); else h = sessionStorage.getItem('hayati-back'); } catch { h = null; }
+  if (!h) return;
   const add = () => {
     const nav = document.querySelector('nav'); if (!nav || nav.querySelector('[data-hayati]')) return;
     const src = [...nav.children].find(x => !x.classList.contains('central-add') && x.querySelector('svg')); if (!src) return;
