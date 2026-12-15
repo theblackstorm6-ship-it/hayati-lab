@@ -130,7 +130,7 @@ async function load() {
     SB.from('expense_budgets').select('category_id,amount_minor').eq('month', from),
     SB.from('expense_feed').select('*').gte('spent_on', from).lt('spent_on', to).order('spent_on', { ascending: false }),
     SB.from('expense_account_meta').select('*'),
-    SB.from('schedule_balances').select('id,title,kind,direction,remaining_minor,due_date').in('kind', ['debt', 'receivable']).order('due_date')
+    SB.from('schedule_balances').select('id,title,kind,direction,amount_minor,remaining_minor,due_date').in('kind', ['debt', 'receivable']).order('due_date')
   ]);
   const bad = [a, b, p, c, bu, f].find(r => r.error);
   if (bad) return toast(errText(bad.error), true);
@@ -140,7 +140,7 @@ async function load() {
   D.feed = f.data;
   D.sav = new Set((m.data || []).filter(r => r.savings).map(r => r.account_id));
   D.icon = {}; D.def = null; (m.data || []).forEach(r => { if (r.icon) D.icon[r.account_id] = r.icon; if (r.is_default) D.def = r.account_id; });
-  D.loans = (l.data || []).filter(r => Number(r.remaining_minor) > 0);
+  D.allLoans = l.data || []; D.loans = D.allLoans.filter(r => Number(r.remaining_minor) > 0);
   const sn = await SB.rpc('salary_snapshot', { p_month: ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 1)) });
   SNAP = sn.error ? null : sn.data;
   render();
@@ -322,8 +322,8 @@ function rMoney() {
 function rAccBody() {
   const w = worth();
   const row = a => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${accIcon(a)} ${esc(a.name)} <span class="mute small">${accKind(a.kind, a.id)}</span></span><b>${money(D.bal[a.id] || 0)}</b></div>`;
-  const loanRow = x => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>🤝 ${esc(x.title)}<br><span class="mute small">${x.due_date}</span></span>
-    <span><b class="${x.kind === 'receivable' ? 'pos' : 'neg'}">${money(x.remaining_minor)}</b> <button class="ghost small" onclick="openSettle('${x.id}')">${x.kind === 'receivable' ? 'استلمت' : 'سدّدت'}</button></span></div>`;
+  const loanRow = x => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line);cursor:pointer" onclick="openLoanInfo('${x.id}')"><span>🤝 ${esc(x.title)}<br><span class="mute small">${x.due_date}</span></span>
+    <span><b class="${x.kind === 'receivable' ? 'pos' : 'neg'}">${money(x.remaining_minor)}</b> <button class="ghost small" onclick="event.stopPropagation();openSettle('${x.id}')">${x.kind === 'receivable' ? 'استلمت' : 'سدّدت'}</button></span></div>`;
   const lent = D.loans.filter(x => x.kind === 'receivable'), owe = D.loans.filter(x => x.kind === 'debt');
   return `<div class="card"><div class="row"><h2>كاش وبنوك (فيزا)</h2><b>${money(w.cash)}</b></div>${spendable().map(row).join('') || '<p class="mute small">مفيش حسابات.</p>'}</div>
   <div class="card"><div class="row"><h2>ادخار</h2><b class="pos">${money(w.sav)}</b></div>${savings().map(row).join('') || '<p class="mute small">مفيش حسابات ادخار.</p>'}</div>
@@ -469,34 +469,81 @@ function openTransfer() {
   const opts = D.accounts.filter(a => a.kind !== 'credit_card').map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
   F = { key: crypto.randomUUID() };
   sheet(`<div class="row"><h2 style="margin:0">تحويل</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
-  <label for="tf">من</label><select id="tf">${opts}</select><label for="tt">إلى</label><select id="tt">${opts}</select>
+  <label>من</label>${accPick('tf')}<label>إلى</label>${accPick('tt', '')}
   <label for="ta">المبلغ</label><input id="ta" inputmode="decimal" dir="ltr">
   <button class="btn" style="margin-top:16px" onclick="saveTransfer(this)">تحويل</button>`);
 }
 async function saveTransfer(btn) {
   const amt = Math.round((parseFloat($('#ta').value) || 0) * 100); if (amt <= 0) return toast('اكتب المبلغ', true);
-  if ($('#tf').value === $('#tt').value) return toast('اختار حسابين مختلفين', true);
+  if (!needAcc('tf', 'tt')) return; if ($('#tf').value === $('#tt').value) return toast('اختار حسابين مختلفين', true);
   btn.disabled = true;
   try { await run('transfer', { from: $('#tf').value, to: $('#tt').value, amount_minor: amt }, F.key); closeSheet(); toast('اتحوّل ' + money(amt)); await load(); }
   catch (e) { btn.disabled = false; toast(errText(e), true); }
 }
 const cashOpts = () => D.accounts.filter(a => a.kind !== 'credit_card').map(a => `<option value="${a.id}">${esc(a.name)} (${accKind(a.kind, a.id)})</option>`).join('');
+// Account chips with balances, so every money action says clearly where it comes from or goes to.
+const defAcc = () => (D.accounts.find(a => a.id === D.def) || spendable()[0] || {}).id || '';
+function accPick(id, pre) {
+  const v = pre === undefined ? defAcc() : pre;
+  return `<input type="hidden" id="${id}" value="${v}"><div class="chips">${D.accounts.filter(a => a.kind !== 'credit_card').map(a =>
+    `<button type="button" class="chip${a.id === v ? ' on' : ''}" onclick="pickAcc('${id}','${a.id}',this)">${accIcon(a)} ${esc(a.name)} <span class="mute small">${money(D.bal[a.id] || 0)}</span></button>`).join('')}</div>`;
+}
+function pickAcc(id, v, el) { $('#' + id).value = v; el.parentNode.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); }
+const needAcc = (...ids) => ids.every(i => $('#' + i).value) || (toast('اختار الحساب', true), false);
 function openLoan() {
   F = { key: crypto.randomUUID(), dir: 'lent' };
   const draw = () => sheet(`<div class="row"><h2 style="margin:0">سلفة جديدة</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
-  <div class="seg" style="margin-top:12px"><button class="${F.dir === 'lent' ? 'on' : ''}" onclick="F.dir='lent';openLoan.d()">سلّفت حد</button><button class="${F.dir === 'borrowed' ? 'on' : ''}" onclick="F.dir='borrowed';openLoan.d()">استلفت من حد</button></div>
+  <div class="seg" style="margin-top:12px"><button class="${F.dir === 'lent' ? 'on' : ''}" onclick="F.acc=$('#lc').value;F.dir='lent';openLoan.d()">سلّفت حد</button><button class="${F.dir === 'borrowed' ? 'on' : ''}" onclick="F.acc=$('#lc').value;F.dir='borrowed';openLoan.d()">استلفت من حد</button></div>
   <label for="ln">${F.dir === 'lent' ? 'سلّفت مين' : 'استلفت من مين'}</label><input id="ln" maxlength="120" value="${esc(F.name || '')}" oninput="F.name=this.value">
   <label for="la">المبلغ</label><input id="la" inputmode="decimal" dir="ltr" value="${esc(F.amt || '')}" oninput="F.amt=this.value">
-  <label for="lc">${F.dir === 'lent' ? 'خرجت من' : 'دخلت على'}</label><select id="lc">${cashOpts()}</select>
+  <label>${F.dir === 'lent' ? 'خرجت من' : 'دخلت على'}</label>${accPick('lc', F.acc)}
   <label for="ld">ميعاد الرجوع</label><input id="ld" type="date" dir="ltr" value="${F.due || ymd(new Date())}" onchange="F.due=this.value">
   <button class="btn" style="margin-top:16px" onclick="saveLoan(this)">حفظ</button>`);
   openLoan.d = draw; draw();
 }
 async function saveLoan(btn) {
   const amt = Math.round((parseFloat($('#la').value) || 0) * 100), title = $('#ln').value.trim();
-  if (!title) return toast('اكتب الاسم', true); if (amt <= 0) return toast('اكتب المبلغ', true);
+  if (!title) return toast('اكتب الاسم', true); if (amt <= 0) return toast('اكتب المبلغ', true); if (!needAcc('lc')) return;
   btn.disabled = true;
   try { await run('loan', { direction: F.dir, title, amount_minor: amt, account_id: $('#lc').value, due: $('#ld').value }, F.key); closeSheet(); toast('اتسجّلت السلفة'); await load(); }
+  catch (e) { btn.disabled = false; toast(errText(e), true); }
+}
+async function openLoanInfo(id) {
+  const x = D.loans.find(l => l.id === id) || D.allLoans.find(l => l.id === id); if (!x) return;
+  const r = await SB.from('obligation_payments').select('id,transaction_id,amount_minor,created_at,payment_date').eq('schedule_id', id).order('created_at', { ascending: false });
+  if (r.error) return toast(errText(r.error), true);
+  const tids = r.data.map(p => p.transaction_id);
+  const t = tids.length ? await SB.from('transactions').select('id,source_id,destination_id').in('id', tids) : { data: [] };
+  const rev = tids.length ? await SB.from('transactions').select('request').eq('kind', 'reversal') : { data: [] };
+  const reversed = new Set((rev.data || []).flatMap(v => JSON.stringify(v.request || '').match(/[0-9a-f-]{36}/g) || []));
+  const accFor = p => { const tx = (t.data || []).find(v => v.id === p.transaction_id) || {}; return accOf(x.kind === 'receivable' ? tx.destination_id : tx.source_id); };
+  const pays = r.data.filter(p => !reversed.has(p.transaction_id));
+  LOANPAY = pays.map(p => ({ ...p, acc: accFor(p).id }));
+  sheet(`<div class="row"><h2 style="margin:0">🤝 ${esc(x.title)}</h2><button class="ghost" onclick="closeSheet()">إغلاق</button></div>
+  <p class="mute small">${x.kind === 'receivable' ? 'ليك' : 'عليك'}: الباقي <b>${money(x.remaining_minor)}</b> من ${money(x.amount_minor)} · ميعاده ${x.due_date}</p>
+  <h2 style="font-size:15px;margin-top:14px">الدفعات</h2>
+  ${LOANPAY.map((p, i) => `<div class="row" style="padding:10px 0;border-top:1px solid var(--line)"><span>${money(p.amount_minor)}<br><span class="mute small">${(p.payment_date || p.created_at).slice(0, 10)} · ${accIcon(accOf(p.acc))} ${esc(accOf(p.acc).name)}</span></span>
+    <span><button class="ghost small" onclick="openPayEdit(${i},'${x.id}')">تعديل</button> <button class="ghost small" onclick="undoPay(${i},'${x.id}',this)">إلغاء</button></span></div>`).join('') || '<p class="mute small">مفيش دفعات لسه.</p>'}
+  <button class="btn" style="margin-top:16px" onclick="openSettle('${x.id}')">${x.kind === 'receivable' ? 'استلمت دفعة' : 'سدّدت دفعة'}</button>`);
+}
+let LOANPAY = [];
+async function salaryCmd(action, data) { const r = await SB.rpc('salary_command', { p_key: crypto.randomUUID(), p_action: action, p_data: data }); if (r.error) throw r.error; return r.data; }
+async function undoPay(i, loan, btn) {
+  const p = LOANPAY[i]; if (!confirm(`إلغاء دفعة ${money(p.amount_minor)}؟ الفلوس هترجع لـ ${accOf(p.acc).name}.`)) return;
+  btn.disabled = true;
+  try { await salaryCmd('reverse_legacy', { transaction_id: p.transaction_id }); toast('اتلغت الدفعة'); await load(); openLoanInfo(loan); } catch (e) { btn.disabled = false; toast(errText(e), true); }
+}
+function openPayEdit(i, loan) {
+  const p = LOANPAY[i];
+  sheet(`<div class="row"><h2 style="margin:0">تعديل الدفعة</h2><button class="ghost" onclick="openLoanInfo('${loan}')">رجوع</button></div>
+  <label for="pa">المبلغ</label><input id="pa" inputmode="decimal" dir="ltr" value="${Number(p.amount_minor) / 100}">
+  <label>الحساب</label>${accPick('pc', p.acc || '')}
+  <button class="btn" style="margin-top:16px" onclick="savePayEdit(${i},'${loan}',this)">حفظ</button>`);
+}
+async function savePayEdit(i, loan, btn) {
+  const amt = Math.round((parseFloat($('#pa').value) || 0) * 100); if (amt <= 0) return toast('اكتب المبلغ', true); if (!needAcc('pc')) return;
+  btn.disabled = true;
+  try { await salaryCmd('payment_edit', { source: 'legacy', transaction_id: LOANPAY[i].transaction_id, amount_minor: amt, account_id: $('#pc').value }); toast('اتعدّلت'); await load(); openLoanInfo(loan); }
   catch (e) { btn.disabled = false; toast(errText(e), true); }
 }
 function openSettle(id) {
@@ -505,11 +552,11 @@ function openSettle(id) {
   sheet(`<div class="row"><h2 style="margin:0">${x.kind === 'receivable' ? 'استلمت من ' : 'سدّدت لـ '}${esc(x.title)}</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
   <p class="mute small">الباقي ${money(x.remaining_minor)}</p>
   <label for="sa">المبلغ</label><input id="sa" inputmode="decimal" dir="ltr" value="${Number(x.remaining_minor) / 100}">
-  <label for="sc">${x.kind === 'receivable' ? 'دخلت على' : 'خرجت من'}</label><select id="sc">${cashOpts()}</select>
+  <label>${x.kind === 'receivable' ? 'دخلت على' : 'خرجت من'}</label>${accPick('sc')}
   <button class="btn" style="margin-top:16px" onclick="saveSettle(this)">حفظ</button>`);
 }
 async function saveSettle(btn) {
-  const amt = Math.round((parseFloat($('#sa').value) || 0) * 100); if (amt <= 0) return toast('اكتب المبلغ', true);
+  const amt = Math.round((parseFloat($('#sa').value) || 0) * 100); if (amt <= 0) return toast('اكتب المبلغ', true); if (!needAcc('sc')) return;
   btn.disabled = true;
   try { await run('loan_settle', { schedule_id: F.id, account_id: $('#sc').value, amount_minor: amt }, F.key); closeSheet(); toast('اتسجّل'); await load(); }
   catch (e) { btn.disabled = false; toast(errText(e), true); }
@@ -519,11 +566,11 @@ function openRepay(card) {
   sheet(`<div class="row"><h2 style="margin:0">سداد ${esc(accOf(card).name)}</h2><button class="ghost" onclick="closeSheet()">إلغاء</button></div>
   <p class="mute small">المستحق ${money(c.owed)}</p>
   <label for="ra">المبلغ</label><input id="ra" inputmode="decimal" dir="ltr" value="${c.owed / 100}">
-  <label for="rc">من حساب</label><select id="rc">${cashOpts()}</select>
+  <label>من حساب</label>${accPick('rc')}
   <button class="btn" style="margin-top:16px" onclick="saveRepay(this)">سداد</button>`);
 }
 async function saveRepay(btn) {
-  const amt = Math.round((parseFloat($('#ra').value) || 0) * 100); if (amt <= 0) return toast('اكتب المبلغ', true);
+  const amt = Math.round((parseFloat($('#ra').value) || 0) * 100); if (amt <= 0) return toast('اكتب المبلغ', true); if (!needAcc('rc')) return;
   btn.disabled = true;
   try { await run('card_repay', { card_id: F.card, account_id: $('#rc').value, amount_minor: amt }, F.key); closeSheet(); toast('اتسدّد ' + money(amt)); await load(); }
   catch (e) { btn.disabled = false; toast(errText(e), true); }
