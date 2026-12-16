@@ -303,9 +303,13 @@ function cardDue(id) {
   const date = ds[0].due_date, items = ds.filter(r => r.due_date === date);
   return { date, items, total: sum(items, r => Number(r.remaining_minor)) };
 }
-// Overview: what each credit card wants on its next due date, item by item, with a pay button.
+// Overview: what each credit card wants in the chosen month, item by item, with a pay button.
+function monthDue(id) {
+  const m = ymd(month).slice(0, 7), items = D.dues.filter(r => r.card_id === id && r.due_date.slice(0, 7) === m); if (!items.length) return null;
+  return { date: items[0].due_date, items, total: sum(items, r => Number(r.remaining_minor)) };
+}
 function cardDueCards() {
-  return D.accounts.filter(a => a.kind === 'credit_card').map(a => { const d = cardDue(a.id); if (!d) return '';
+  return D.accounts.filter(a => a.kind === 'credit_card').map(a => { const d = monthDue(a.id); if (!d) return '';
     return `<div class="card"><div class="row"><span><b>${esc(a.name)}</b><br><span class="mute small">${t('dueOnDate', { d: d.date })}</span></span><b style="color:var(--amber)">${money(d.total)}</b></div>
     ${d.items.map(r => `<div class="row small" style="padding:6px 0;border-top:1px solid var(--line)"><span>${esc(r.title)}</span><b>${money(Number(r.remaining_minor))}</b></div>`).join('')}
     <button class="ghost" style="width:100%;margin-top:8px" onclick="openRepay('${a.id}')">${t('payCard')}</button></div>`; }).join('');
@@ -456,23 +460,22 @@ function rMoney() {
     <div class="row small"><span class="mute">${t('cashBanks')}</span><b>${money(w.cash)}</b></div>${w.sav ? `<div class="row small"><span class="mute">${t('savings')}</span><b class="pos">${money(w.sav)}</b></div>` : ''}
     ${w.cards ? `<div class="row small"><span class="mute">${t('onCards')}</span><b class="neg">${money(w.cards)}</b></div>` : ''}${w.lent ? `<div class="row small"><span class="mute">${t('lent')}</span><b class="pos">${money(w.lent)}</b></div>` : ''}${w.owe ? `<div class="row small"><span class="mute">${t('owe')}</span><b class="neg">${money(w.owe)}</b></div>` : ''}</div>
     ${cardDueCards()}
-    ${monthBar()}
     <div class="g2"><div class="card"><span class="mute small">${t('expenses')}</span><div class="big neg">${money(tt.exp)}</div></div><div class="card"><span class="mute small">${t('income')}</span><div class="big pos">${money(tt.inc)}</div></div></div>
     <div class="g3">${cats.map(c => { const s = tt.sp[c.id] || 0, b = budgetOf(c), p = b ? s / b : 0, col = p > 1 ? '#ef6b5b' : p > .85 ? '#e7b04a' : c.color;
       return `<div class="cat"><span>${catBadge(c)} ${esc(c.name)}</span><svg width="54" height="54" viewBox="0 0 64 64" aria-hidden="true" style="display:block;margin:6px auto"><circle cx="32" cy="32" r="27" fill="none" stroke="#262626" stroke-width="6"/><circle cx="32" cy="32" r="27" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(Math.min(p, 1) * 169.6).toFixed(1)} 169.6" transform="rotate(-90 32 32)"/></svg><b>${money(s)}</b></div>`; }).join('')}</div>
     <a class="card" href="${CONF.money}" style="display:block;color:inherit;text-decoration:none;margin-top:12px"><div class="row"><span><b>${t('salaryPlan')}</b><br><span class="mute small">${t('salaryPlanSub')}</span></span><span class="mute">${t('chev')}</span></div></a>`;
   } else if (msub === 'tx') {
     let last = '';
-    body = monthBar() + (D.feed.map(x => { const c = catOf(x.category_id), a = accOf(x.account_id), hd = x.spent_on !== last ? `<p class="mute small" style="margin:14px 4px 6px">${x.spent_on}</p>` : ''; last = x.spent_on;
+    body = (D.feed.map(x => { const c = catOf(x.category_id), a = accOf(x.account_id), hd = x.spent_on !== last ? `<p class="mute small" style="margin:14px 4px 6px">${x.spent_on}</p>` : ''; last = x.spent_on;
       return hd + `<button class="tx" onclick="openEdit('${x.id}')">${catBadge(c)}<span class="t"><b>${esc(c.name)}</b><small>${esc(x.note || '')}${x.note ? ' · ' : ''}${esc(a.name)} (${accKind(a.kind, a.id)})${x.origin === 'my_money' ? ' · ' + t('fromMM') : ''}</small></span><b class="${x.kind === 'income' ? 'pos' : 'neg'}">${x.kind === 'income' ? '+' : '−'}${money(x.amount_minor)}</b></button>`; }).join('') || `<p class="mute">${t('noTx')}</p>`);
   } else if (msub === 'bud') {
-    body = monthBar() + `<div class="card"><span class="mute small">${t('monthlyBudget')}</span><div class="big">${money(tt.bud)}</div><span class="mute small">${t('remaining', { a: money(Math.max(0, tt.bud - tt.exp)) })}</span></div>` +
+    body = `<div class="card"><span class="mute small">${t('monthlyBudget')}</span><div class="big">${money(tt.bud)}</div><span class="mute small">${t('remaining', { a: money(Math.max(0, tt.bud - tt.exp)) })}</span></div>` +
       D.cats.filter(c => c.kind === 'expense').map(c => { const s = tt.sp[c.id] || 0, b = budgetOf(c), p = b ? s / b * 100 : 0;
         return `<div class="card"><div class="row"><b>${catBadge(c)} ${esc(c.name)}</b><span class="${s > b ? 'neg' : 'mute'} small">${s > b ? t('overBy', { a: money(s - b) }) : t('leftAmt', { a: money(b - s) })}</span></div>
         <div class="bar"><i style="width:${Math.min(100, p)}%;background:${p > 100 ? '#ef6b5b' : p > 85 ? '#e7b04a' : c.color}"></i></div><span class="mute small">${t('of', { a: money(s), b: money(b) })}</span></div>`; }).join('') +
       `<button class="ghost" style="width:100%" onclick="go('me')">${t('editBudgets')}</button>`;
   } else body = rAccBody();
-  return `${head(t('tMoney'))}<div class="seg">${seg}</div>${body}`;
+  return `${head(t('tMoney'))}<div class="seg">${seg}</div>${monthBar()}${body}`;
 }
 
 function rAccBody() {
@@ -485,7 +488,7 @@ function rAccBody() {
   <div class="card"><div class="row"><h2>${t('savings')}</h2><b class="pos">${money(w.sav)}</b></div>${savings().map(row).join('') || `<p class="mute small">${t('noSav')}</p>`}</div>
   <div class="card"><h2>${t('cards')}</h2>
   ${D.accounts.filter(a => a.kind === 'credit_card').map(a => { const c = cardInfo(a); return `<div style="padding:10px 0;border-top:1px solid var(--line)"><div class="row" style="cursor:pointer" onclick="openAccNote('${a.id}')"><b>${accIcon(a)} ${esc(a.name)}${noteLine(noteOf('account', a.id))}</b><b class="neg">${money(c.owed)}</b></div>
-    <div class="row mute small"><span>${t('limit', { a: money(c.limit) })}</span><span>${t('avail', { a: money(c.avail) })}</span></div>${c.p ? `<div class="mute small">${t('stmt', { s: c.p.statement_day, d: c.p.due_day })}</div>` : ''}${cardDue(a.id) ? `<div class="row small" style="margin-top:4px"><span>${t('dueOnDate', { d: cardDue(a.id).date })}</span><b style="color:var(--amber)">${money(cardDue(a.id).total)}</b></div>` : ''}
+    <div class="row mute small"><span>${t('limit', { a: money(c.limit) })}</span><span>${t('avail', { a: money(c.avail) })}</span></div>${c.p ? `<div class="mute small">${t('stmt', { s: c.p.statement_day, d: c.p.due_day })}</div>` : ''}${monthDue(a.id) ? `<div class="row small" style="margin-top:4px"><span>${t('dueOnDate', { d: monthDue(a.id).date })}</span><b style="color:var(--amber)">${money(monthDue(a.id).total)}</b></div>` : ''}
     ${c.owed > 0 ? `<button class="ghost" style="margin-top:8px" onclick="openRepay('${a.id}')">${t('payCard')}</button>` : ''}</div>`; }).join('') || `<p class="mute small">${t('noCards', { link: mmLink() })}</p>`}</div>
   <div class="card"><div class="row"><h2>${t('lentTitle')}</h2><b class="pos">${money(w.lent)}</b></div>${lent.map(loanRow).join('') || `<p class="mute small">${t('none')}</p>`}</div>
   <div class="card"><div class="row"><h2>${t('oweTitle')}</h2><b class="neg">${money(w.owe)}</b></div>${owe.map(loanRow).join('') || `<p class="mute small">${t('none')}</p>`}</div>
